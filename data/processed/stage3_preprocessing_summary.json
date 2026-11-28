@@ -1,47 +1,76 @@
 {
   "raw_valid_rows": 1120043,
   "after_barcode_dedup": 1120022,
-  "after_exact_clone_dedup": 1078984,
-  "clones_removed": 41038,
+  "contradictory_clone_rows_removed": 3002,
+  "consistent_clones_removed": 39771,
+  "after_clone_dedup": 1077249,
+  "oracle_columns_dropped": [
+    "known_ingredients_n",
+    "unknown_ingredients_n",
+    "ingredients_from_palm_oil_n",
+    "with_sweeteners",
+    "with_non_nutritive_sweeteners",
+    "popularity_key",
+    "scans_n"
+  ],
   "outliers_set_to_nan": {
-    "fat_100g": 4152,
-    "saturated_fat_100g": 546,
-    "carbohydrates_100g": 9937,
-    "sugars_100g": 4828,
+    "fat_100g": 4078,
+    "saturated_fat_100g": 513,
+    "carbohydrates_100g": 9900,
+    "sugars_100g": 4796,
     "fiber_100g": 292,
-    "proteins_100g": 902,
-    "salt_100g": 806,
+    "proteins_100g": 901,
+    "salt_100g": 803,
     "sodium_100g": 560,
-    "energy_kcal_100g": 10134
+    "energy_kcal_100g_gt900_or_lt0": 10803,
+    "sugars_gt_carbs": 1515,
+    "sat_fat_gt_fat": 913
   },
-  "train_full_rows": 863187,
-  "test_full_rows": 215797,
+  "total_groups": 991117,
+  "max_group_size": 1157,
+  "group_size_p99": 3.0,
+  "train_full_rows": 754073,
+  "val_full_rows": 107725,
+  "test_full_rows": 215451,
   "train_full_nova_pct": {
-    "1": 10.81,
-    "2": 5.73,
-    "3": 18.19,
-    "4": 65.28
+    "1": 10.76,
+    "2": 5.71,
+    "3": 18.17,
+    "4": 65.36
+  },
+  "val_full_nova_pct": {
+    "1": 10.76,
+    "2": 5.71,
+    "3": 18.17,
+    "4": 65.36
   },
   "test_full_nova_pct": {
-    "1": 10.81,
-    "2": 5.73,
-    "3": 18.19,
-    "4": 65.28
+    "1": 10.76,
+    "2": 5.71,
+    "3": 18.17,
+    "4": 65.36
   },
-  "shared_codes_train_test": 0,
-  "shared_groups_train_test": 0,
-  "train_bench_rows": 80000,
-  "test_bench_rows": 20000,
+  "shared_codes_across_splits": 0,
+  "shared_groups_across_splits": 0,
+  "train_bench_rows": 70001,
+  "val_bench_rows": 10000,
+  "test_bench_rows": 19999,
   "train_bench_nova_counts": {
-    "1": 8645,
-    "2": 4581,
-    "3": 14553,
-    "4": 52221
+    "1": 7532,
+    "2": 3995,
+    "3": 12720,
+    "4": 45754
+  },
+  "val_bench_nova_counts": {
+    "1": 1076,
+    "2": 571,
+    "3": 1817,
+    "4": 6536
   },
   "test_bench_nova_counts": {
-    "1": 2161,
-    "2": 1145,
-    "3": 3638,
-    "4": 13056
+    "1": 2152,
+    "2": 1141,
+    "3": 3634,
+    "4": 13072
   }
 }

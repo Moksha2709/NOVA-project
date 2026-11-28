@@ -1,8 +1,9 @@
-"""Stage 3: Data cleaning, outlier sanitization, missingness structuring, and leakage-safe splitting."""
+"""Stage 3 (Audited & Corrected): HTML stripping, clone quarantine, outlier sanitization, and 70/10/20 group-aware splitting."""
 
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 from pathlib import Path
@@ -27,10 +28,19 @@ NUTRITION_100G_COLS = [
     "sodium_100g",
 ]
 
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+
 
 def normalize_text(series: pd.Series) -> pd.Series:
-    """Lowercase, normalize delimiters/whitespace, and replace nulls with empty strings."""
-    s = series.fillna("").astype(str).str.lower()
+    """Strip HTML markup/entities, lowercase, normalize delimiters/whitespace, and handle nulls."""
+    def _clean_one(val: Any) -> str:
+        if val is None or (isinstance(val, float) and np.isnan(val)):
+            return ""
+        txt = html.unescape(str(val))
+        txt = HTML_TAG_RE.sub(" ", txt)
+        return txt.lower()
+
+    s = series.map(_clean_one)
     s = s.str.replace(r"[\r\n\t;•|]+", ", ", regex=True)
     s = s.str.replace(r"\s+", " ", regex=True).str.strip()
     return s
@@ -46,57 +56,120 @@ def _stable_hash(text: str) -> str:
     return hashlib.blake2b(text.encode("utf-8", errors="ignore"), digest_size=12).hexdigest()
 
 
+def _sample_by_groups(
+    frame: pd.DataFrame,
+    target_n: int,
+    seed: int,
+) -> pd.DataFrame:
+    """Stratified group-preserving sample so whole groups stay intact without splitting."""
+    if len(frame) <= target_n:
+        return frame.copy()
+
+    rng = np.random.default_rng(seed)
+    counts = frame["nova_group"].value_counts()
+    props = counts / len(frame)
+    alloc = (props * target_n).round().astype(int)
+
+    selected_parts = []
+    used_groups: set[str] = set()
+    for cls, n_take in alloc.items():
+        sub = frame[(frame["nova_group"] == cls) & (~frame["split_group_id"].isin(used_groups))]
+        grp_counts = sub.groupby("split_group_id", sort=False).size()
+        gids = grp_counts.index.to_numpy()
+        rng.shuffle(gids)
+        chosen_gids = []
+        acc = 0
+        for gid in gids:
+            sz = int(grp_counts[gid])
+            if acc + sz <= n_take or acc == 0:
+                chosen_gids.append(gid)
+                acc += sz
+            if acc >= n_take:
+                break
+        used_groups.update(chosen_gids)
+        selected_parts.append(sub[sub["split_group_id"].isin(chosen_gids)])
+
+    sampled = pd.concat(selected_parts, ignore_index=True)
+    return sampled.sample(frac=1.0, random_state=seed).reset_index(drop=True)
+
+
 def clean_and_split(
     parquet_path: Path = EXTRACTED_PARQUET,
     out_dir: Path = PROCESSED_DIR,
-    bench_train_size: int = 80_000,
+    bench_train_size: int = 70_000,
+    bench_val_size: int = 10_000,
     bench_test_size: int = 20_000,
     random_state: int = 42,
 ) -> dict[str, Any]:
-    """Clean extracted dataset and create leakage-safe stratified group train/test splits."""
+    """Clean extracted dataset and create leakage-safe 70/10/20 group-stratified splits."""
     out_dir.mkdir(parents=True, exist_ok=True)
     df = pd.read_parquet(parquet_path)
     raw_count = len(df)
 
-    # 1. Deduplicate exact barcodes (keep entry with highest completeness proxy / lowest missingness)
+    # 1. Deduplicate exact barcodes (keep entry with highest non-null count)
     df["_non_null_score"] = df.notna().sum(axis=1)
     df = df.sort_values(["code", "_non_null_score"], ascending=[True, False])
     df = df.drop_duplicates(subset=["code"], keep="first").drop(columns=["_non_null_score"])
     after_code_dedup = len(df)
 
-    # 2. Normalize key text columns
+    # 2. Normalize text columns (with HTML tag & entity stripping)
     df["product_name_clean"] = normalize_text(df["product_name"])
     df["generic_name_clean"] = normalize_text(df["generic_name"])
     df["ingredients_text_clean"] = normalize_text(df["ingredients_text"])
     df["brands_clean"] = normalize_text(df["brands"])
 
-    # 3. Drop exact duplicate (product_name_clean, ingredients_text_clean, nova_group) when both are non-empty
+    # 3. Quarantine contradictory (name, ingredients) clones carrying >1 distinct NOVA label,
+    #    then deduplicate consistent exact clones.
     both_non_empty = (df["product_name_clean"] != "") & (df["ingredients_text_clean"] != "")
-    dup_mask = both_non_empty & df.duplicated(
+    pair_nova_n = (
+        df.loc[both_non_empty]
+        .groupby(["product_name_clean", "ingredients_text_clean"])["nova_group"]
+        .transform("nunique")
+    )
+    contradictory_mask = pd.Series(False, index=df.index)
+    contradictory_mask.loc[both_non_empty] = pair_nova_n > 1
+    contradictory_rows = int(contradictory_mask.sum())
+    if contradictory_rows > 0:
+        df.loc[contradictory_mask, ["code", "product_name_clean", "ingredients_text_clean", "nova_group"]].head(200).to_csv(
+            out_dir / "contradictory_clones_sample.csv", index=False
+        )
+    df = df.loc[~contradictory_mask].reset_index(drop=True)
+
+    both_non_empty_clean = (df["product_name_clean"] != "") & (df["ingredients_text_clean"] != "")
+    dup_mask = both_non_empty_clean & df.duplicated(
         subset=["product_name_clean", "ingredients_text_clean", "nova_group"],
         keep="first",
     )
+    consistent_clones_removed = int(dup_mask.sum())
     df = df.loc[~dup_mask].reset_index(drop=True)
-    after_exact_clone_dedup = len(df)
+    after_clone_dedup = len(df)
 
-    # 4. Sanitize physically impossible nutrition outliers (set to NaN rather than clipping blindly)
+    # 4. Sanitize physically impossible & inconsistent nutrition values (set to NaN transparently)
     outlier_replaced: dict[str, int] = {}
     for col in [c for c in NUTRITION_100G_COLS if c != "energy_kcal_100g"]:
         invalid = (df[col] < 0) | (df[col] > 100)
         outlier_replaced[col] = int(invalid.sum())
         df.loc[invalid, col] = np.nan
 
-    invalid_kcal = (df["energy_kcal_100g"] < 0) | (df["energy_kcal_100g"] > 950)
-    outlier_replaced["energy_kcal_100g"] = int(invalid_kcal.sum())
+    # Pure lipid is 900 kcal/100g; values > 900 kcal/100g are physically impossible per 100g
+    invalid_kcal = (df["energy_kcal_100g"] < 0) | (df["energy_kcal_100g"] > 900)
+    outlier_replaced["energy_kcal_100g_gt900_or_lt0"] = int(invalid_kcal.sum())
     df.loc[invalid_kcal, "energy_kcal_100g"] = np.nan
 
-    # Consistency check: if salt is missing but sodium is present, derive salt = sodium * 2.5 (and vice versa)
+    # Macro sub-component consistency checks
+    sugars_gt_carbs = df["sugars_100g"] > (df["carbohydrates_100g"] + 0.5)
+    outlier_replaced["sugars_gt_carbs"] = int(sugars_gt_carbs.sum())
+    df.loc[sugars_gt_carbs, "sugars_100g"] = np.nan
+
+    sat_gt_fat = df["saturated_fat_100g"] > (df["fat_100g"] + 0.5)
+    outlier_replaced["sat_fat_gt_fat"] = int(sat_gt_fat.sum())
+    df.loc[sat_gt_fat, "saturated_fat_100g"] = np.nan
+
+    # Derive missing salt from sodium (salt = sodium * 2.5) once, then avoid collinear sodium duplication downstream
     salt_from_na = df["salt_100g"].isna() & df["sodium_100g"].notna()
     df.loc[salt_from_na, "salt_100g"] = (df.loc[salt_from_na, "sodium_100g"] * 2.5).clip(upper=100)
-    na_from_salt = df["sodium_100g"].isna() & df["salt_100g"].notna()
-    df.loc[na_from_salt, "sodium_100g"] = (df.loc[na_from_salt, "salt_100g"] / 2.5).clip(upper=100)
 
-    # 5. Missingness indicators & confirmed absence vs unknown distinction
+    # 5. Missingness indicators & additive confirmation flags
     df["has_ingredients_text"] = (df["ingredients_text_clean"] != "").astype(np.int8)
     df["has_product_name"] = (df["product_name_clean"] != "").astype(np.int8)
     df["has_categories"] = df["categories_tags"].apply(_has_non_empty_list).astype(np.int8)
@@ -106,7 +179,6 @@ def clean_and_split(
         ["energy_kcal_100g", "fat_100g", "carbohydrates_100g", "proteins_100g", "salt_100g"]
     ].notna().any(axis=1).astype(np.int8)
 
-    # Distinguish missing additive info (no ingredients text) vs confirmed 0 additives
     df["additives_tag_count"] = df["additives_tags"].apply(
         lambda x: len(x) if isinstance(x, (list, np.ndarray)) else 0
     ).astype(np.int32)
@@ -117,7 +189,19 @@ def clean_and_split(
         (df["has_ingredients_text"] == 0) & (df["additives_tag_count"] == 0)
     ).astype(np.int8)
 
-    # Ensure list columns are plain Python lists for reliable Parquet serialization
+    # Drop database-only / parser-oracle columns so they cannot enter downstream pipelines
+    drop_oracle_cols = [
+        "known_ingredients_n",
+        "unknown_ingredients_n",
+        "ingredients_from_palm_oil_n",
+        "with_sweeteners",
+        "with_non_nutritive_sweeteners",
+        "popularity_key",
+        "scans_n",
+    ]
+    existing_drop = [c for c in drop_oracle_cols if c in df.columns]
+    df = df.drop(columns=existing_drop)
+
     list_cols = [
         "ingredients_tags",
         "additives_tags",
@@ -133,77 +217,92 @@ def clean_and_split(
     for col in list_cols:
         df[col] = df[col].apply(lambda x: list(x) if isinstance(x, (list, np.ndarray)) else [])
 
-    # 6. Leakage-safe group key:
-    # Products with identical non-trivial ingredient lists (>= 12 chars) share the same group
-    # so different pack sizes/barcodes of the same recipe cannot straddle train and test.
-    ingr_long = df["ingredients_text_clean"].str.len() >= 12
+    # 6. Improved balanced group key (prevents recipe leakage AND avoids giant generic empty-ingredient clusters):
+    #    - Multi-ingredient products (len >= 20): group by normalized ingredient formula hash.
+    #    - Short/empty ingredients with name+brand: group by (product_name_clean, brands_clean) so pack sizes stay together
+    #      without lumping 1,600+ distinct olive oils/honeys from different brands into one massive group.
+    #    - Short/empty ingredients with name only: group by product_name_clean.
+    #    - Otherwise: barcode.
+    ingr_multi = df["ingredients_text_clean"].str.len() >= 20
+    has_nb = (df["product_name_clean"] != "") & (df["brands_clean"] != "")
+    has_n = df["product_name_clean"] != ""
+
+    nb_keys = (df["product_name_clean"] + "||" + df["brands_clean"]).map(_stable_hash)
     group_keys = np.where(
-        ingr_long,
+        ingr_multi,
         "ingr_" + df["ingredients_text_clean"].map(_stable_hash),
         np.where(
-            df["product_name_clean"] != "",
-            "name_" + df["product_name_clean"].map(_stable_hash),
-            "code_" + df["code"].astype(str),
+            has_nb,
+            "nb_" + nb_keys,
+            np.where(
+                has_n,
+                "name_" + df["product_name_clean"].map(_stable_hash),
+                "code_" + df["code"].astype(str),
+            ),
         ),
     )
     df["split_group_id"] = group_keys
 
-    # 7. StratifiedGroupKFold (5 folds -> 80% train / 20% test)
-    sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=random_state)
+    grp_sizes = df["split_group_id"].value_counts()
+
+    # 7. 10-fold StratifiedGroupKFold -> 70% train / 10% val / 20% test
+    sgkf = StratifiedGroupKFold(n_splits=10, shuffle=True, random_state=random_state)
     y = df["nova_group"].to_numpy()
     groups = df["split_group_id"].to_numpy()
-    train_idx, test_idx = next(sgkf.split(df, y, groups))
+
+    fold_indices = list(sgkf.split(df, y, groups))
+    test_idx = np.concatenate([fold_indices[0][1], fold_indices[1][1]])
+    val_idx = fold_indices[2][1]
+    train_idx = np.concatenate([fold_indices[k][1] for k in range(3, 10)])
 
     train_full = df.iloc[train_idx].reset_index(drop=True)
+    val_full = df.iloc[val_idx].reset_index(drop=True)
     test_full = df.iloc[test_idx].reset_index(drop=True)
 
-    # Verify zero overlap across barcodes, group keys, and non-empty ingredient recipes
-    shared_codes = len(set(train_full["code"]).intersection(set(test_full["code"])))
-    shared_groups = len(set(train_full["split_group_id"]).intersection(set(test_full["split_group_id"])))
+    # Verify zero overlap across barcodes and groups
+    s_tr_g, s_va_g, s_te_g = set(train_full["split_group_id"]), set(val_full["split_group_id"]), set(test_full["split_group_id"])
+    shared_groups = len(s_tr_g & s_va_g) + len(s_tr_g & s_te_g) + len(s_va_g & s_te_g)
+    s_tr_c, s_va_c, s_te_c = set(train_full["code"]), set(val_full["code"]), set(test_full["code"])
+    shared_codes = len(s_tr_c & s_va_c) + len(s_tr_c & s_te_c) + len(s_va_c & s_te_c)
+    assert shared_groups == 0 and shared_codes == 0, "Split leakage detected!"
 
     train_full.to_parquet(out_dir / "train_full.parquet", index=False)
+    val_full.to_parquet(out_dir / "val_full.parquet", index=False)
     test_full.to_parquet(out_dir / "test_full.parquet", index=False)
 
-    # 8. Build controlled stratified benchmark subsets (80k train / 20k test)
-    # Drawn strictly within train_full and test_full so zero group leakage is guaranteed.
-    def _stratified_sample(frame: pd.DataFrame, target_n: int, seed: int) -> pd.DataFrame:
-        if len(frame) <= target_n:
-            return frame.copy()
-        rng = np.random.default_rng(seed)
-        parts = []
-        counts = frame["nova_group"].value_counts()
-        props = counts / len(frame)
-        alloc = (props * target_n).round().astype(int)
-        # Adjust rounding diff on majority class
-        diff = target_n - int(alloc.sum())
-        alloc.iloc[0] += diff
-        for cls, n_take in alloc.items():
-            sub = frame[frame["nova_group"] == cls]
-            chosen = rng.choice(sub.index.to_numpy(), size=min(int(n_take), len(sub)), replace=False)
-            parts.append(frame.loc[chosen])
-        return pd.concat(parts, ignore_index=True).sample(frac=1.0, random_state=seed).reset_index(drop=True)
-
-    train_bench = _stratified_sample(train_full, bench_train_size, random_state)
-    test_bench = _stratified_sample(test_full, bench_test_size, random_state + 1)
+    # 8. Group-preserving stratified benchmark subsets (70k train / 10k val / 20k test)
+    train_bench = _sample_by_groups(train_full, bench_train_size, random_state)
+    val_bench = _sample_by_groups(val_full, bench_val_size, random_state + 1)
+    test_bench = _sample_by_groups(test_full, bench_test_size, random_state + 2)
 
     train_bench.to_parquet(out_dir / "train_bench.parquet", index=False)
+    val_bench.to_parquet(out_dir / "val_bench.parquet", index=False)
     test_bench.to_parquet(out_dir / "test_bench.parquet", index=False)
 
     summary = {
         "raw_valid_rows": int(raw_count),
         "after_barcode_dedup": int(after_code_dedup),
-        "after_exact_clone_dedup": int(after_exact_clone_dedup),
-        "clones_removed": int(after_code_dedup - after_exact_clone_dedup),
+        "contradictory_clone_rows_removed": contradictory_rows,
+        "consistent_clones_removed": consistent_clones_removed,
+        "after_clone_dedup": int(after_clone_dedup),
+        "oracle_columns_dropped": existing_drop,
         "outliers_set_to_nan": outlier_replaced,
+        "total_groups": int(len(grp_sizes)),
+        "max_group_size": int(grp_sizes.max()),
+        "group_size_p99": float(grp_sizes.quantile(0.99)),
         "train_full_rows": int(len(train_full)),
+        "val_full_rows": int(len(val_full)),
         "test_full_rows": int(len(test_full)),
         "train_full_nova_pct": (train_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
+        "val_full_nova_pct": (val_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
         "test_full_nova_pct": (test_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
-        "shared_codes_train_test": int(shared_codes),
-        "shared_groups_train_test": int(shared_groups),
+        "shared_codes_across_splits": int(shared_codes),
+        "shared_groups_across_splits": int(shared_groups),
         "train_bench_rows": int(len(train_bench)),
+        "val_bench_rows": int(len(val_bench)),
         "test_bench_rows": int(len(test_bench)),
         "train_bench_nova_counts": train_bench["nova_group"].value_counts().sort_index().to_dict(),
+        "val_bench_nova_counts": val_bench["nova_group"].value_counts().sort_index().to_dict(),
         "test_bench_nova_counts": test_bench["nova_group"].value_counts().sort_index().to_dict(),
     }
 
