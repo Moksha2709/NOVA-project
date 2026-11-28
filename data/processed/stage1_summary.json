@@ -1,0 +1,30 @@
+{
+  "file_path": "data\\raw\\food.parquet",
+  "file_size_bytes": 7716177869,
+  "total_rows": 4807583,
+  "valid_nova_rows": 1120043,
+  "unique_valid_codes": 1120022,
+  "num_columns": 111,
+  "nova_distribution_raw": [
+    {
+      "nova_group": 1,
+      "cnt": 133115
+    },
+    {
+      "nova_group": 2,
+      "cnt": 65515
+    },
+    {
+      "nova_group": 3,
+      "cnt": 204477
+    },
+    {
+      "nova_group": 4,
+      "cnt": 716936
+    },
+    {
+      "nova_group": null,
+      "cnt": 3687540
+    }
+  ]
+}
