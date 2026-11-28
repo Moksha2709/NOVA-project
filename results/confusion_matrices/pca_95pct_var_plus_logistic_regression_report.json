@@ -1,0 +1,64 @@
+{
+  "model": "PCA (95% Var) + Logistic Regression",
+  "feature_regime": "strict_packaging",
+  "accuracy": 0.9206460323016151,
+  "balanced_accuracy": 0.8932844963363302,
+  "macro_f1": 0.8847283669240132,
+  "weighted_f1": 0.9212164669524806,
+  "roc_auc_ovr_macro": 0.9847560651179412,
+  "roc_auc_ovr_weighted": 0.9853933718954413,
+  "nova4_pr_auc": 0.9941135827144004,
+  "brier_score": 0.1220514938828015,
+  "mcc": 0.8506229920897352,
+  "quadratic_weighted_kappa": 0.9036905977720587,
+  "ordinal_mae": 0.1135556777838892,
+  "within_one_accuracy": 0.9729486474323716,
+  "train_time_sec": 2.5881517000088934,
+  "inference_time_sec": 0.025110899994615465,
+  "precision_nova_1": 0.8202150537634408,
+  "recall_nova_1": 0.8861524163568774,
+  "f1_nova_1": 0.8519097610006701,
+  "support_nova_1": 2152,
+  "roc_auc_nova_1": 0.9861001625131254,
+  "precision_nova_2": 0.8977469670710572,
+  "recall_nova_2": 0.9079754601226994,
+  "f1_nova_2": 0.9028322440087146,
+  "support_nova_2": 1141,
+  "roc_auc_nova_2": 0.9923299173331869,
+  "precision_nova_3": 0.8200218818380745,
+  "recall_nova_3": 0.8249862410566868,
+  "f1_nova_3": 0.8224965706447188,
+  "support_nova_3": 3634,
+  "roc_auc_nova_3": 0.9722760192842121,
+  "precision_nova_4": 0.9694496268656716,
+  "recall_nova_4": 0.9540238678090576,
+  "f1_nova_4": 0.9616748920419494,
+  "support_nova_4": 13072,
+  "roc_auc_nova_4": 0.9883181613412403,
+  "confusion_matrix": [
+    [
+      1907,
+      89,
+      115,
+      41
+    ],
+    [
+      47,
+      1036,
+      50,
+      8
+    ],
+    [
+      269,
+      23,
+      2998,
+      344
+    ],
+    [
+      102,
+      6,
+      493,
+      12471
+    ]
+  ]
+}

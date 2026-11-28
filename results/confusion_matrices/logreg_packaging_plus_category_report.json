@@ -1,0 +1,64 @@
+{
+  "model": "LogReg (packaging_plus_category)",
+  "feature_regime": "packaging_plus_category",
+  "accuracy": 0.9416970848542427,
+  "balanced_accuracy": 0.9328519696330018,
+  "macro_f1": 0.9280834610500309,
+  "weighted_f1": 0.9421105509734009,
+  "roc_auc_ovr_macro": 0.99189809306337,
+  "roc_auc_ovr_weighted": 0.9901564108631352,
+  "nova4_pr_auc": 0.9953820644253637,
+  "brier_score": 0.08806705547032043,
+  "mcc": 0.8900455144544788,
+  "quadratic_weighted_kappa": 0.9273886250872623,
+  "ordinal_mae": 0.08375418770938547,
+  "within_one_accuracy": 0.9803490174508726,
+  "train_time_sec": 2.280014800009667,
+  "inference_time_sec": 0.024264399995445274,
+  "precision_nova_1": 0.8892348754448398,
+  "recall_nova_1": 0.9289033457249071,
+  "f1_nova_1": 0.9086363636363637,
+  "support_nova_1": 2152,
+  "roc_auc_nova_1": 0.9947192347260679,
+  "precision_nova_2": 0.9804444444444445,
+  "recall_nova_2": 0.9666958808063103,
+  "f1_nova_2": 0.9735216240070609,
+  "support_nova_2": 1141,
+  "roc_auc_nova_2": 0.9990540957935635,
+  "precision_nova_3": 0.8512971382722653,
+  "recall_nova_3": 0.875894331315355,
+  "f1_nova_3": 0.8634205886342059,
+  "support_nova_3": 3634,
+  "roc_auc_nova_3": 0.9832783395977933,
+  "precision_nova_4": 0.9736944207340731,
+  "recall_nova_4": 0.9599143206854345,
+  "f1_nova_4": 0.9667552679224931,
+  "support_nova_4": 13072,
+  "roc_auc_nova_4": 0.9905407021360547,
+  "confusion_matrix": [
+    [
+      1999,
+      9,
+      106,
+      38
+    ],
+    [
+      17,
+      1103,
+      12,
+      9
+    ],
+    [
+      154,
+      5,
+      3183,
+      292
+    ],
+    [
+      78,
+      8,
+      438,
+      12548
+    ]
+  ]
+}

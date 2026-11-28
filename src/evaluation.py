@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     balanced_accuracy_score,
     classification_report,
     cohen_kappa_score,
@@ -24,6 +25,14 @@ from sklearn.preprocessing import label_binarize
 NOVA_CLASSES = [1, 2, 3, 4]
 
 
+def multiclass_brier_score(y_true: np.ndarray, y_proba: np.ndarray, classes: list[int] | None = None) -> float:
+    """Compute multiclass Brier score: mean squared error between one-hot labels and predicted probabilities."""
+    cls_labels = classes or NOVA_CLASSES
+    y_bin = label_binarize(np.asarray(y_true, dtype=int), classes=cls_labels)
+    y_p = np.asarray(y_proba, dtype=float)
+    return float(np.mean(np.sum((y_p - y_bin) ** 2, axis=1)))
+
+
 def evaluate_predictions(
     model_name: str,
     y_true: np.ndarray,
@@ -32,8 +41,9 @@ def evaluate_predictions(
     train_time_sec: float,
     inference_time_sec: float,
     classes: list[int] | None = None,
+    feature_regime: str = "strict_packaging",
 ) -> dict[str, Any]:
-    """Compute all required and extended classification metrics for a model."""
+    """Compute all required and supplementary classification metrics for a model."""
     cls_labels = classes or NOVA_CLASSES
     y_true_arr = np.asarray(y_true, dtype=int)
     y_pred_arr = np.asarray(y_pred, dtype=int)
@@ -54,45 +64,56 @@ def evaluate_predictions(
 
     macro_ovr_auc = np.nan
     weighted_ovr_auc = np.nan
+    brier = np.nan
+    nova4_pr_auc = np.nan
     per_class_auc: dict[int, float] = {}
+
     if y_proba is not None:
         y_proba_arr = np.asarray(y_proba, dtype=float)
-        try:
-            macro_ovr_auc = float(
-                roc_auc_score(
-                    y_true_arr,
-                    y_proba_arr,
-                    labels=cls_labels,
-                    multi_class="ovr",
-                    average="macro",
-                )
-            )
-            weighted_ovr_auc = float(
-                roc_auc_score(
-                    y_true_arr,
-                    y_proba_arr,
-                    labels=cls_labels,
-                    multi_class="ovr",
-                    average="weighted",
-                )
-            )
+        if y_proba_arr.ndim == 2 and y_proba_arr.shape[1] == len(cls_labels):
+            brier = multiclass_brier_score(y_true_arr, y_proba_arr, cls_labels)
             y_bin = label_binarize(y_true_arr, classes=cls_labels)
+            valid_auc_classes = [i for i in range(len(cls_labels)) if len(np.unique(y_bin[:, i])) == 2]
+            if len(valid_auc_classes) == len(cls_labels):
+                macro_ovr_auc = float(
+                    roc_auc_score(
+                        y_true_arr,
+                        y_proba_arr,
+                        labels=cls_labels,
+                        multi_class="ovr",
+                        average="macro",
+                    )
+                )
+                weighted_ovr_auc = float(
+                    roc_auc_score(
+                        y_true_arr,
+                        y_proba_arr,
+                        labels=cls_labels,
+                        multi_class="ovr",
+                        average="weighted",
+                    )
+                )
             for idx, cls in enumerate(cls_labels):
                 if len(np.unique(y_bin[:, idx])) == 2:
                     per_class_auc[cls] = float(roc_auc_score(y_bin[:, idx], y_proba_arr[:, idx]))
                 else:
                     per_class_auc[cls] = np.nan
-        except ValueError:
-            pass
+            if 4 in cls_labels:
+                n4_idx = cls_labels.index(4)
+                if len(np.unique(y_bin[:, n4_idx])) == 2:
+                    nova4_pr_auc = float(average_precision_score(y_bin[:, n4_idx], y_proba_arr[:, n4_idx]))
 
     result: dict[str, Any] = {
         "model": model_name,
+        "feature_regime": feature_regime,
         "accuracy": acc,
         "balanced_accuracy": bal_acc,
         "macro_f1": macro_f1,
         "weighted_f1": weighted_f1,
         "roc_auc_ovr_macro": macro_ovr_auc,
         "roc_auc_ovr_weighted": weighted_ovr_auc,
+        "nova4_pr_auc": nova4_pr_auc,
+        "brier_score": brier,
         "mcc": mcc,
         "quadratic_weighted_kappa": qwk,
         "ordinal_mae": ordinal_mae,
@@ -131,6 +152,7 @@ def save_model_artifacts(
         .replace("(", "")
         .replace(")", "")
         .replace("/", "_")
+        .replace("%", "pct")
     )
     cm_df = pd.DataFrame(
         result["confusion_matrix"],
