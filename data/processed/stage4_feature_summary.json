@@ -4,37 +4,37 @@
   "n_test": 20000,
   "modes": {
     "raw_text_packaging": {
-      "n_features": 171,
+      "n_features": 278,
       "group_counts": {
-        "nutrition": 20,
-        "raw_text_additives": 11,
-        "ingredients": 140
+        "nutrition": 26,
+        "raw_text_additives": 24,
+        "ingredients": 228
       }
     },
     "strict_packaging": {
-      "n_features": 195,
+      "n_features": 289,
       "group_counts": {
-        "nutrition": 20,
+        "nutrition": 26,
         "additives": 35,
-        "ingredients": 140
+        "ingredients": 228
       }
     },
     "packaging_plus_category": {
-      "n_features": 279,
+      "n_features": 373,
       "group_counts": {
-        "nutrition": 20,
+        "nutrition": 26,
         "additives": 35,
-        "ingredients": 140,
+        "ingredients": 228,
         "categories": 62,
         "countries": 22
       }
     },
     "extended_metadata": {
-      "n_features": 345,
+      "n_features": 439,
       "group_counts": {
-        "nutrition": 20,
+        "nutrition": 26,
         "additives": 35,
-        "ingredients": 140,
+        "ingredients": 228,
         "categories": 62,
         "countries": 22,
         "metadata": 66

@@ -66,6 +66,93 @@ RAW_ENUM_CLASS_PATTERNS = {
     "raw_enum_sweetener": re.compile(r"\be\s?(?:42[01]|95\d|96\d)[a-z]?\b"),
 }
 
+# Spelled-out additive and ultra-processing marker regexes printed directly on product packages
+RAW_ADDITIVE_SYNONYM_PATTERNS = {
+    "syn_sweeteners": re.compile(
+        r"\b(?:aspartam[a-z]*|acesulfam[a-z]*|sucralos[a-z]*|saccharin[a-z]*|steviol[a-z]*|stevia|neotam[a-z]*|advantam[a-z]*|cyclamat[a-z]*|isomalt[a-z]*|maltitol[a-z]*|sorbitol[a-z]*|xylitol[a-z]*|erythritol[a-z]*)\b",
+        re.IGNORECASE,
+    ),
+    "syn_emulsifiers_surfactants": re.compile(
+        r"\b(?:lecithin[a-z]*|l[eé]cithine[a-z]*|polysorbat[a-z]*|mono.{0,10}diglycerid[a-z]*|polyglycerol[a-z]*|stearoyl.{0,5}lactylate|ammonium phosphatid[a-z]*|datem)\b",
+        re.IGNORECASE,
+    ),
+    "syn_thickeners_gums": re.compile(
+        r"\b(?:carrageen[a-z]*|xanthan[a-z]*|guar gum|gellan[a-z]*|locust bean gum|carob gum|acacia gum|gum arabic|carboxymethylcellulose|cellulose gum|hydroxypropyl methylcellulose|sodium alginate|agar-?agar|konjac)\b",
+        re.IGNORECASE,
+    ),
+    "syn_preservatives": re.compile(
+        r"\b(?:sodium benzoate|potassium sorbate|calcium propionate|sodium nitrite|potassium nitrate|metabisulfite|sorbic acid|benzoic acid|nisin|natamycin|sulfite|sulphite)\b",
+        re.IGNORECASE,
+    ),
+    "syn_antioxidants_acids": re.compile(
+        r"\b(?:ascorbic acid|sodium ascorbate|ascorbyl palmitate|tocopherol[a-z]*|tbhq|butylated hydroxy|propyl gallate|erythorbic acid)\b",
+        re.IGNORECASE,
+    ),
+    "syn_flavour_enhancers": re.compile(
+        r"\b(?:monosodium glutamate|glutamate|disodium inosinate|disodium guanylate|ribonucleotide[a-z]*|yeast extract|extrait de levure|hefeextrakt|hydrolyzed vegetable protein|hydrolyzed protein)\b",
+        re.IGNORECASE,
+    ),
+    "syn_modified_starches": re.compile(
+        r"\b(?:modified starch|amidon modifi[a-z]*|modifizierte st[aä]rke|almid[oó]n modificad[a-z]*|dextrin[a-z]*|maltodextrin[a-z]*|acetylated distarch|hydroxypropyl distarch)\b",
+        re.IGNORECASE,
+    ),
+    "syn_industrial_sugars_syrups": re.compile(
+        r"\b(?:high fructose|glucose-fructose|isoglucose|invert sugar|sucre inverti|invertzucker|corn syrup solid[a-z]*|sirop de glucose|glucosesirup|jarabe de glucosa)\b",
+        re.IGNORECASE,
+    ),
+    "syn_industrial_fats_oils": re.compile(
+        r"\b(?:partially hydrogenated|partiellement hydrog[eé]n[eé][a-z]*|interesterified|interest[eé]rifi[eé][a-z]*|fractionated palm|palm stearin|graisse hydrog[eé]n[eé]e|geh[aä]rtetes fett)\b",
+        re.IGNORECASE,
+    ),
+    "syn_flavours_colours": re.compile(
+        r"\b(?:artificial flavou?r[a-z]*|ar[oô]me artificiel[a-z]*|smoke flavou?r[a-z]*|ar[oô]me de fum[eé]e|nature-identical|titanium dioxide|dioxyde de titane|allura red|tartrazine|sunset yellow|brilliant blue)\b",
+        re.IGNORECASE,
+    ),
+}
+
+# Culinary ingredient keywords printed on package for single-ingredient foods
+CULINARY_KEYWORD_PATTERN = re.compile(
+    r"\b(?:oil|oils|huile|huiles|aceite|olio|ol|sugar|sucre|azucar|zucker|zucchero|salt|sel|sal|salz|sale|butter|beurre|mantequilla|burro|flour|farine|harina|mehl|farina|vinegar|vinaigre|vinagre|essig|aceto|honey|miel|honig|miele|starch|amidon|fecule|almidon|starke|lard|saindoux|manteca)\b",
+    re.IGNORECASE,
+)
+
+def _parenthetical_depth(text: str) -> float:
+    """Compute maximum nesting depth of parentheses in raw ingredient text."""
+    if not text:
+        return 0.0
+    cur = max_d = 0
+    for ch in text:
+        if ch in "([":
+            cur += 1
+            if cur > max_d:
+                max_d = cur
+        elif ch in ")]":
+            if cur > 0:
+                cur -= 1
+    return float(max_d)
+
+def _subingredient_bracket_count(text: str) -> float:
+    """Count sub-ingredient parenthetical or bracketed groupings."""
+    if not text:
+        return 0.0
+    return float(len(re.findall(r"\([^)]+\)", text)) + len(re.findall(r"\[[^\]]+\]", text)))
+
+def _build_effective_ingredient_text(df: pd.DataFrame) -> pd.Series:
+    """Build effective ingredient text, using generic/product name for single-ingredient items without a dedicated list."""
+    ing = df["ingredients_text_clean"].fillna("") if "ingredients_text_clean" in df.columns else pd.Series("", index=df.index)
+    missing = (ing == "") | (ing.str.len() < 3)
+    if not missing.any():
+        return ing
+
+    gen = df["generic_name_clean"].fillna("") if "generic_name_clean" in df.columns else pd.Series("", index=df.index)
+    pname = df["product_name_clean"].fillna("") if "product_name_clean" in df.columns else pd.Series("", index=df.index)
+
+    # Use generic name first, then product name if generic is missing
+    fallback = np.where(gen != "", gen, pname)
+    effective = ing.copy()
+    effective.loc[missing] = pd.Series(fallback, index=df.index).loc[missing]
+    return effective
+
 INGREDIENT_KEYWORD_PATTERNS = {
     "kw_sugar_syrup": re.compile(
         r"\b(?:sugar|sugars|sucre|sucres|zucker|azucar|azúcar|zucchero|suiker|sucrose|fructose|glucose|dextrose|syrup|sirop|sirup|jarabe|maltodextrin|maltodextrine)\b"
@@ -144,7 +231,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
         top_countries_k: int = 20,
         top_labels_k: int = 20,
         top_langs_k: int = 10,
-        ingr_tfidf_max_features: int = 120,
+        ingr_tfidf_max_features: int = 200,
         name_tfidf_max_features: int = 30,
         as_dataframe: bool = False,
     ) -> None:
@@ -205,6 +292,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
 
         self.ingr_tfidf_ = None
         if "ingredients" in active:
+            effective_ing = _build_effective_ingredient_text(df)
             self.ingr_tfidf_ = TfidfVectorizer(
                 max_features=self.ingr_tfidf_max_features,
                 ngram_range=(1, 2),
@@ -214,7 +302,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
                 token_pattern=r"(?u)\b[a-zA-ZÀ-ÿ]{2,}\b",
                 dtype=np.float32,
             )
-            self.ingr_tfidf_.fit(df["ingredients_text_clean"].fillna(""))
+            self.ingr_tfidf_.fit(effective_ing)
 
         self.name_tfidf_ = None
         if "metadata" in active:
@@ -267,22 +355,34 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             nutr_dict["high_sugar_flag"] = (sugar >= 15.0).astype(np.float32)
             nutr_dict["high_salt_flag"] = (salt >= 1.5).astype(np.float32)
 
+            # Culinary single-macro profiles (distinguishes NOVA 2: fats/oils, sugars, salts, starches)
+            pure_fat = ((fat >= 90.0) & (sugar <= 2.0) & (prot <= 2.0)).astype(np.float32)
+            pure_sugar = ((sugar >= 90.0) & (fat <= 2.0) & (prot <= 2.0)).astype(np.float32)
+            pure_salt = (salt >= 80.0).astype(np.float32)
+            pure_starch = ((carb >= 70.0) & (sugar <= 5.0) & (fat <= 3.0) & (prot <= 15.0)).astype(np.float32)
+            nutr_dict["culinary_single_macro_fat"] = pure_fat
+            nutr_dict["culinary_single_macro_sugar"] = pure_sugar
+            nutr_dict["culinary_single_macro_salt"] = pure_salt
+            nutr_dict["culinary_single_macro_starch"] = pure_starch
+            nutr_dict["is_pure_culinary_profile"] = np.maximum.reduce([pure_fat, pure_sugar, pure_salt, pure_starch])
+            nutr_dict["high_sugar_low_fiber"] = ((sugar >= 15.0) & (nutr_dict.get("fiber_100g", np.zeros_like(sugar)) <= 1.5)).astype(np.float32)
+
             nutr_df = pd.DataFrame(nutr_dict, index=df.index)
             groups["nutrition"] = list(nutr_df.columns)
             blocks.append(nutr_df)
 
         # 2a. Raw-text additive rules (extracted strictly from ingredients_text_clean, NO OFF additives_tags)
         if "raw_text_additives" in active:
-            ing_text = df["ingredients_text_clean"].fillna("")
+            effective_ing = _build_effective_ingredient_text(df)
             has_ing = df["has_ingredients_text"].to_numpy(dtype=np.float32)
             raw_add_dict: dict[str, np.ndarray] = {}
 
-            unique_enums = ing_text.map(lambda s: float(len(set(RAW_ENUM_PATTERN.findall(s)))) if s else 0.0).to_numpy(
+            unique_enums = effective_ing.map(lambda s: float(len(set(RAW_ENUM_PATTERN.findall(s)))) if s else 0.0).to_numpy(
                 dtype=np.float32
             )
             raw_add_dict["raw_enum_unique_count"] = unique_enums
             for cls_name, pattern in RAW_ENUM_CLASS_PATTERNS.items():
-                raw_add_dict[cls_name] = ing_text.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
+                raw_add_dict[cls_name] = effective_ing.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
 
             cue_sum = (unique_enums > 0).astype(np.float32)
             for kw_name in (
@@ -294,12 +394,31 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
                 "kw_preservative",
                 "kw_colour",
             ):
-                cue_sum = cue_sum + ing_text.str.contains(INGREDIENT_KEYWORD_PATTERNS[kw_name], regex=True).to_numpy(
+                cue_sum = cue_sum + effective_ing.str.contains(INGREDIENT_KEYWORD_PATTERNS[kw_name], regex=True).to_numpy(
                     dtype=np.float32
                 )
             raw_add_dict["raw_additive_cue_count"] = cue_sum.astype(np.float32)
+
+            # Spelled-out additive synonym indicators
+            syn_counts = np.zeros(len(df), dtype=np.float32)
+            syn_unique_classes = np.zeros(len(df), dtype=np.float32)
+            for syn_name, pattern in RAW_ADDITIVE_SYNONYM_PATTERNS.items():
+                matched = effective_ing.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
+                raw_add_dict[syn_name] = matched
+                syn_counts += matched
+                syn_unique_classes += (matched > 0).astype(np.float32)
+            raw_add_dict["syn_additive_total_count"] = syn_counts
+            raw_add_dict["syn_additive_unique_classes"] = syn_unique_classes
+            raw_add_dict["has_ultra_processing_marker"] = (
+                (raw_add_dict.get("syn_sweeteners", np.zeros(len(df))) > 0)
+                | (raw_add_dict.get("syn_industrial_sugars_syrups", np.zeros(len(df))) > 0)
+                | (raw_add_dict.get("syn_industrial_fats_oils", np.zeros(len(df))) > 0)
+                | (raw_add_dict.get("syn_modified_starches", np.zeros(len(df))) > 0)
+                | (raw_add_dict.get("syn_emulsifiers_surfactants", np.zeros(len(df))) > 0)
+            ).astype(np.float32)
+
             raw_add_dict["raw_additives_none_detected"] = (
-                (has_ing == 1.0) & (unique_enums == 0.0) & (cue_sum == 0.0)
+                (has_ing == 1.0) & (unique_enums == 0.0) & (cue_sum == 0.0) & (syn_counts == 0.0)
             ).astype(np.float32)
 
             raw_add_df = pd.DataFrame(raw_add_dict, index=df.index)
@@ -331,32 +450,63 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
 
         # 3. Ingredient features (purely from HTML-stripped raw package text)
         if "ingredients" in active:
-            ing_text = df["ingredients_text_clean"].fillna("")
+            effective_ing = _build_effective_ingredient_text(df)
             has_ing = df["has_ingredients_text"].to_numpy(dtype=np.float32)
-            word_counts = ing_text.str.split().str.len().fillna(0).to_numpy(dtype=np.float32)
-            text_lens = ing_text.str.len().to_numpy(dtype=np.float32)
+            word_counts = effective_ing.str.split().str.len().fillna(0).to_numpy(dtype=np.float32)
+            text_lens = effective_ing.str.len().to_numpy(dtype=np.float32)
+            comma_counts = np.where(has_ing == 1.0, effective_ing.str.count(",") + 1, 0).astype(np.float32)
+
+            parenthetical_depth = effective_ing.map(_parenthetical_depth).to_numpy(dtype=np.float32)
+            subingr_bracket_count = effective_ing.map(_subingredient_bracket_count).to_numpy(dtype=np.float32)
+
+            pname = df["product_name_clean"].fillna("") if "product_name_clean" in df.columns else pd.Series("", index=df.index)
+            gname = df["generic_name_clean"].fillna("") if "generic_name_clean" in df.columns else pd.Series("", index=df.index)
+            culinary_text_match = (
+                (has_ing == 0.0)
+                & (
+                    pname.str.contains(CULINARY_KEYWORD_PATTERN, regex=True)
+                    | gname.str.contains(CULINARY_KEYWORD_PATTERN, regex=True)
+                )
+            ).to_numpy(dtype=np.float32)
 
             ing_dict: dict[str, np.ndarray] = {
                 "has_ingredients_text": has_ing,
                 "ingredient_text_len": text_lens,
-                "ingredient_comma_count": np.where(
-                    has_ing == 1.0, ing_text.str.count(",") + 1, 0
-                ).astype(np.float32),
+                "ingredient_comma_count": comma_counts,
                 "ingredient_word_count": word_counts,
                 "avg_ingredient_word_len": np.where(
                     word_counts > 0, text_lens / np.maximum(word_counts, 1.0), 0.0
                 ).astype(np.float32),
-                "has_parentheses_subingredients": ing_text.str.contains(r"\(", regex=True).to_numpy(dtype=np.float32),
-                "has_percentage_listed": ing_text.str.contains(r"%", regex=True).to_numpy(dtype=np.float32),
-                "raw_enum_count": ing_text.str.count(RAW_ENUM_PATTERN).to_numpy(dtype=np.float32),
+                "has_parentheses_subingredients": effective_ing.str.contains(r"\(", regex=True).to_numpy(dtype=np.float32),
+                "has_percentage_listed": effective_ing.str.contains(r"%", regex=True).to_numpy(dtype=np.float32),
+                "raw_enum_count": effective_ing.str.count(RAW_ENUM_PATTERN).to_numpy(dtype=np.float32),
+                "ingredient_parenthetical_depth": parenthetical_depth,
+                "subingredient_bracket_count": subingr_bracket_count,
+                "subingredient_bracket_ratio": (subingr_bracket_count / np.maximum(comma_counts, 1.0)).astype(np.float32),
+                "culinary_keyword_in_product_text": culinary_text_match,
             }
             for kw_name, pattern in INGREDIENT_KEYWORD_PATTERNS.items():
-                ing_dict[kw_name] = ing_text.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
+                ing_dict[kw_name] = effective_ing.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
+
+            # Feature interactions
+            flavour = ing_dict["kw_flavouring"]
+            thickener = ing_dict["kw_stabilizer_thickener"]
+            mod_starch = ing_dict["kw_modified_starch"]
+            emulsifier = ing_dict["kw_emulsifier_lecithin"]
+            fat_val = df["fat_100g"].fillna(0.0).to_numpy(dtype=np.float32)
+
+            ing_dict["flavour_x_thickener"] = (flavour * thickener).astype(np.float32)
+            ing_dict["modified_starch_x_flavour"] = (mod_starch * flavour).astype(np.float32)
+            ing_dict["fat_x_emulsifier"] = (fat_val * emulsifier).astype(np.float32)
+            ing_dict["additives_to_ingredient_ratio"] = (
+                (ing_dict["raw_enum_count"] + ing_dict["kw_flavouring"] + ing_dict["kw_modified_starch"])
+                / np.maximum(comma_counts, 1.0)
+            ).astype(np.float32)
 
             ing_eng_df = pd.DataFrame(ing_dict, index=df.index)
 
             assert self.ingr_tfidf_ is not None
-            ingr_mat = self.ingr_tfidf_.transform(ing_text).toarray().astype(np.float32)
+            ingr_mat = self.ingr_tfidf_.transform(effective_ing).toarray().astype(np.float32)
             ingr_cols = [
                 f"tfidf_ingr__{tok.replace(' ', '_')}"
                 for tok in self.ingr_tfidf_.get_feature_names_out()
@@ -512,6 +662,8 @@ def build_benchmark_features(
         }
 
     pd.DataFrame(provenance_rows).to_csv(processed_dir / "feature_provenance.csv", index=False)
+    Path("results").mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(provenance_rows).to_csv(Path("results/feature_provenance.csv"), index=False)
     np.save(processed_dir / "y_train_bench.npy", train_df["nova_group"].to_numpy(dtype=np.int64))
     np.save(processed_dir / "y_val_bench.npy", val_df["nova_group"].to_numpy(dtype=np.int64))
     np.save(processed_dir / "y_test_bench.npy", test_df["nova_group"].to_numpy(dtype=np.int64))

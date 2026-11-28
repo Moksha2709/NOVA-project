@@ -1,0 +1,64 @@
+{
+  "model": "LightGBM (Full 1.08M, raw_text_packaging)",
+  "feature_regime": "raw_text_packaging",
+  "accuracy": 0.9376282200046414,
+  "balanced_accuracy": 0.9333507328849888,
+  "macro_f1": 0.9187657967286668,
+  "weighted_f1": 0.9385938165448751,
+  "roc_auc_ovr_macro": 0.9916187110427775,
+  "roc_auc_ovr_weighted": 0.9906215547778251,
+  "nova4_pr_auc": 0.9955012279142521,
+  "brier_score": 0.09420559682272153,
+  "mcc": 0.8845669434408242,
+  "quadratic_weighted_kappa": 0.920654568001168,
+  "ordinal_mae": 0.09007194244604316,
+  "within_one_accuracy": 0.9799675098630772,
+  "train_time_sec": 70.60065760000725,
+  "inference_time_sec": 8.703746399987722,
+  "precision_nova_1": 0.8702540621581102,
+  "recall_nova_1": 0.9264515572426882,
+  "f1_nova_1": 0.8974739349365872,
+  "support_nova_1": 23182,
+  "roc_auc_nova_1": 0.994402435172498,
+  "precision_nova_2": 0.9353609147939331,
+  "recall_nova_2": 0.9581096469822677,
+  "f1_nova_2": 0.9465986257885644,
+  "support_nova_2": 12294,
+  "roc_auc_nova_2": 0.9980383639226528,
+  "precision_nova_3": 0.8340150852386919,
+  "recall_nova_3": 0.900970625798212,
+  "f1_nova_3": 0.8662009012438147,
+  "support_nova_3": 39150,
+  "roc_auc_nova_3": 0.9823954726393028,
+  "precision_nova_4": 0.9823232880744748,
+  "recall_nova_4": 0.9478711015167869,
+  "f1_nova_4": 0.964789724945701,
+  "support_nova_4": 140824,
+  "roc_auc_nova_4": 0.9916385724366569,
+  "confusion_matrix": [
+    [
+      21477,
+      517,
+      847,
+      341
+    ],
+    [
+      223,
+      11779,
+      245,
+      47
+    ],
+    [
+      1668,
+      195,
+      35273,
+      2014
+    ],
+    [
+      1311,
+      102,
+      5928,
+      133483
+    ]
+  ]
+}

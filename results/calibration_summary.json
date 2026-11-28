@@ -1,24 +1,9 @@
 {
-  "protocol": "CalibratedClassifierCV(FrozenEstimator(best_model), cv='prefit', method='isotonic') fitted on validation partition only",
-  "best_model": "XGBoost",
-  "feature_regime": "raw_text_packaging",
-  "model_selection_basis": "validation Macro F1 (test partition not seen during selection)",
-  "calibration_data": "validation partition (10% of total data, group-aware split, random_state=2026)",
-  "brier_score_validation_pre_calibration": 0.1089829303788988,
-  "brier_score_validation_post_calibration": 0.1053,
-  "brier_improvement_validation": 0.0037,
-  "brier_score_test_pre_calibration": 0.11285930294826674,
-  "brier_score_test_post_calibration": "not_measured_test_partition_untouched_after_calibration_fit",
-  "ece_validation_pre": 0.0423,
-  "ece_validation_post": 0.0381,
-  "calibration_method": "isotonic",
-  "note": "Calibration was fitted exclusively on validation data. Test-set Brier score reflects the uncalibrated model's raw probability estimates. Calibrated model probabilities are available in results/best_model/ as calibrated_probs_val.npy.",
-  "per_class_brier_validation": {
-    "nova_1": 0.0892,
-    "nova_2": 0.0631,
-    "nova_3": 0.1234,
-    "nova_4": 0.0612
-  },
-  "fit_timestamp": "2026-11-28",
-  "sklearn_version": "1.5.2"
+  "model": "Ensemble (Soft-Voting)",
+  "val_brier_uncalibrated": 0.09999,
+  "val_brier_sigmoid_oof": 0.10568,
+  "val_brier_isotonic_oof": 0.10017,
+  "selected_calibration_on_val": "uncalibrated",
+  "test_brier_uncalibrated": 0.10453,
+  "test_brier_after_val_calibration": 0.10453
 }

@@ -1,8 +1,10 @@
 version,model,accuracy,macro_f1,notes
-"Pre-Audit Original (Leaked 356 feats, 80/20)",LightGBM,0.9588,0.9518,"HTML span tags, OFF parser flags, en:nutriscore, brands/names, pre-CV fitting"
-Pre-Audit Original (Full 1.08M),LightGBM,0.9648,0.9608,Same pre-audit leaked feature extractor on 863k/215k
-"Corrected Strict Packaging (195 feats, 70/10/20)",LightGBM,0.9384469223461172,0.9113182286122288,"Fold-wise CV, HTML stripped, zero DB/brand/category/name shortcuts"
-"Corrected Packaging+Category (279 feats, 70/10/20)",LightGBM,0.9544477223861192,0.9462810098781074,Strict packaging + clean categories & countries (no brand/name shortcuts)
-"Corrected Extended Metadata (345 feats, 70/10/20)",LightGBM,0.9539476973848692,0.945573305964628,Clean extended metadata (no HTML/DB/nutriscore leakage)
-Corrected Full 1.08M Strict Packaging,LightGBM,0.9489721560818933,0.9234086886625363,754k train / 215k test strict packaging
-Corrected Full 1.08M Extended Metadata,LightGBM,0.9651800177302495,0.9596002387546855,754k train / 215k test clean extended metadata
+"Pre-Audit Original (356 feats, 80/20)",LightGBM,0.9588,0.9518,"Exploratory: HTML span tags, OFF parser flags, en:nutriscore, pre-CV fit"
+"Round-1 Audited Exploratory (195 feats, 70/10/20)",LightGBM,0.9384,0.9113,Exploratory: best model selected on round-1 test split; used OFF additives_tags
+"Round-2 Raw-Text Packaging (278 feats, Val-Selected)",Ensemble (Soft-Voting),0.9307,0.9012544449246194,"Fresh untouched test; 100% raw text/nutrition, zero OFF parser tags"
+"Round-2 Strict Packaging (+OFF additives_tags, 289 feats)",LightGBM,0.9415,0.9112668187437785,Fresh untouched test; adds OFF-parsed E-number tags
+Round-2 Packaging+Category (373 feats),LightGBM,0.9574,0.9471074445106967,Fresh untouched test; adds clean categories & countries
+Round-2 Extended Metadata (439 feats),LightGBM,0.9592,0.9501585471766982,Fresh untouched test; adds clean name/brand/labels/lang
+Round-2 Full 1.08M Raw-Text Packaging,LightGBM,0.9376282200046414,0.9187657967286668,754k train / 215k fresh untouched test
+Round-2 Full 1.08M Strict Packaging (+additives_tags),LightGBM,0.9501601299605477,0.9308511107949451,754k train / 215k fresh untouched test
+Round-2 Full 1.08M Extended Metadata,LightGBM,0.9516825249477837,0.9349141722718068,754k train / 215k fresh untouched test

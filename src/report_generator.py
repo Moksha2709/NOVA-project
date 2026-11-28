@@ -312,10 +312,15 @@ def build_final_report(
     pdf.add_image_fit(plots_dir / "14_2d_class_separation_pca_tsne.png", "Figure 12: Leak-free 2D PCA and t-SNE projections of test set (fitted on train).", max_w=168)
 
     pdf.sub_title("6.1 Generalization & Subgroup Robustness (Languages, Countries, Unseen Brands)")
-    rb_headers = ["Dimension", "Subgroup", "N", "Strict Acc", "Strict MF1", "Ext Acc", "Ext MF1"]
+    acc_col = "raw_text_accuracy" if "raw_text_accuracy" in robust_df.columns else "strict_accuracy"
+    f1_col = "raw_text_macro_f1" if "raw_text_macro_f1" in robust_df.columns else "strict_macro_f1"
+    acc_header = "Raw Acc" if "raw_text_accuracy" in robust_df.columns else "Strict Acc"
+    f1_header = "Raw MF1" if "raw_text_macro_f1" in robust_df.columns else "Strict MF1"
+
+    rb_headers = ["Dimension", "Subgroup", "N", acc_header, f1_header, "Ext Acc", "Ext MF1"]
     rb_widths = [36, 46, 18, 20, 20, 20, 20]
     rb_rows = [
-        [str(r["dimension"]), str(r["subgroup"]), str(int(r["n_samples"])), f"{r['strict_accuracy']:.4f}", f"{r['strict_macro_f1']:.4f}", f"{r['extended_accuracy']:.4f}", f"{r['extended_macro_f1']:.4f}"]
+        [str(r["dimension"]), str(r["subgroup"]), str(int(r["n_samples"])), f"{r[acc_col]:.4f}", f"{r[f1_col]:.4f}", f"{r['extended_accuracy']:.4f}", f"{r['extended_macro_f1']:.4f}"]
         for _, r in robust_df.iterrows()
     ]
     _draw_table(pdf, rb_headers, rb_rows, rb_widths)

@@ -309,8 +309,12 @@ def run_extra_analysis(
     X_train_np = X_train_raw_df.to_numpy(dtype=np.float32)
     X_test_np = X_test_raw_df.to_numpy(dtype=np.float32)
 
-    if hasattr(best_model, "feature_importances_"):
-        importances = np.asarray(best_model.feature_importances_, dtype=float)
+    tree_model = best_model
+    if hasattr(best_model, "models_dict"):
+        tree_model = best_model.models_dict.get("XGBoost", best_model.models_dict.get("LightGBM", list(best_model.models_dict.values())[0]))
+
+    if hasattr(tree_model, "feature_importances_"):
+        importances = np.asarray(tree_model.feature_importances_, dtype=float)
         imp_df = pd.DataFrame({"feature": raw_cols, "importance": importances}).sort_values("importance", ascending=False)
         imp_df.to_csv(results_dir / "best_model_feature_importance.csv", index=False)
 
@@ -331,7 +335,7 @@ def run_extra_analysis(
     shap_indices = np.array(shap_indices)
     X_shap = X_test_raw_df.iloc[shap_indices]
 
-    explainer = shap.TreeExplainer(best_model)
+    explainer = shap.TreeExplainer(tree_model)
     shap_values = explainer.shap_values(X_shap.to_numpy(dtype=np.float32))
     if isinstance(shap_values, list):
         shap_n4 = np.asarray(shap_values[3])
@@ -478,6 +482,7 @@ def run_extra_analysis(
     plt.close(fig)
 
     return {
+        "ablation_experiments": len(ablation_df) + len(val_tuned_rows),
         "fixed_ablation_experiments": len(ablation_df),
         "val_tuned_modality_experiments": len(val_tuned_rows),
         "robustness_subgroups": len(robust_df),

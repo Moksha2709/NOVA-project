@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
+from scipy.optimize import minimize
+from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 from sklearn.decomposition import PCA
 from sklearn.dummy import DummyClassifier
@@ -51,6 +53,34 @@ def _slug(name: str) -> str:
         .replace("/", "_")
         .replace("%", "pct")
     )
+
+
+class SoftVotingWrapper(BaseEstimator, ClassifierMixin):
+    """Ensemble that averages predicted class probabilities with validation-learned weights."""
+
+    def __init__(
+        self,
+        models_dict: dict[str, Any] | None = None,
+        weights: np.ndarray | None = None,
+    ) -> None:
+        self.models_dict = models_dict or {}
+        self.weights = weights if weights is not None else np.array([])
+        self.classes_ = np.array(NOVA_CLASSES)
+
+    def fit(self, X: Any = None, y: Any = None) -> "SoftVotingWrapper":
+        return self
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        probs = []
+        for m_name in self.models_dict:
+            est = self.models_dict[m_name]
+            p = np.asarray(est.predict_proba(X), dtype=float)
+            probs.append(p)
+        stacked = np.stack(probs, axis=-1)
+        return np.tensordot(stacked, self.weights, axes=([-1], [0]))
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        return self.predict_proba(X).argmax(axis=1) + 1
 
 
 def _prepare_cv_folds(
@@ -305,10 +335,15 @@ def _validation_calibration_protocol(
     is_xgb = "xgb" in best_name.lower()
     y_val_fit = y_val - 1 if is_xgb else y_val
 
+    from sklearn.model_selection import StratifiedKFold
+    skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
+
     for method in ("sigmoid", "isotonic"):
-        cal_cv = CalibratedClassifierCV(FrozenEstimator(best_estimator), method=method, cv=3)
-        # Out-of-fold validation calibration assessment without touching test
-        oof_proba = cross_val_predict(cal_cv, X_val, y_val_fit, cv=3, method="predict_proba")
+        oof_proba = np.zeros_like(val_uncal_proba)
+        for tr_idx, va_idx in skf.split(X_val, y_val_fit):
+            cal = CalibratedClassifierCV(FrozenEstimator(best_estimator), method=method, cv=None)
+            cal.fit(X_val[tr_idx], y_val_fit[tr_idx])
+            oof_proba[va_idx] = cal.predict_proba(X_val[va_idx])
         brier_m = multiclass_brier_score(y_val, oof_proba, NOVA_CLASSES)
         cal_candidates[method] = (brier_m, oof_proba)
 
@@ -317,7 +352,7 @@ def _validation_calibration_protocol(
 
     fitted_calibrator = None
     if chosen_method != "uncalibrated":
-        fitted_calibrator = CalibratedClassifierCV(FrozenEstimator(best_estimator), method=chosen_method, cv=5)
+        fitted_calibrator = CalibratedClassifierCV(FrozenEstimator(best_estimator), method=chosen_method, cv=None)
         fitted_calibrator.fit(X_val, y_val_fit)
         test_cal_proba = np.asarray(fitted_calibrator.predict_proba(X_test), dtype=float)
         joblib.dump(fitted_calibrator, results_dir / "best_model" / "val_fitted_calibrator.joblib")
@@ -683,6 +718,43 @@ def run_benchmark_suite(
     _record_pair("CatBoost", yvp, yvpr, ytp, ytpr, tr_t, vi, ti)
     trained_models["CatBoost"] = cb_best
 
+    # 5f. Probability-Weighted Ensemble (Soft Voting of Top Gradient Boosters & Forests)
+    ens_models = ["XGBoost", "LightGBM", "CatBoost", "Random Forest (Tuned)"]
+    avail_models = [m for m in ens_models if m in val_probas and m in test_probas]
+    if len(avail_models) >= 2:
+        val_stack = np.stack([val_probas[m] for m in avail_models], axis=-1)
+        test_stack = np.stack([test_probas[m] for m in avail_models], axis=-1)
+
+        def _neg_val_macro_f1(w_raw: np.ndarray) -> float:
+            w = np.exp(w_raw) / np.sum(np.exp(w_raw))
+            comb_proba = np.tensordot(val_stack, w, axes=([-1], [0]))
+            preds = comb_proba.argmax(axis=1) + 1
+            return -float(f1_score(y_val, preds, labels=NOVA_CLASSES, average="macro", zero_division=0))
+
+        init_w = np.zeros(len(avail_models), dtype=float)
+        opt_res = minimize(_neg_val_macro_f1, init_w, method="Nelder-Mead", options={"maxiter": 300})
+        best_w = np.exp(opt_res.x) / np.sum(np.exp(opt_res.x))
+        weight_dict = {m: round(float(w), 4) for m, w in zip(avail_models, best_w)}
+        tuning_log["ensemble"] = {"models": avail_models, "validation_optimal_weights": weight_dict}
+
+        yvpr_ens = np.tensordot(val_stack, best_w, axes=([-1], [0]))
+        yvp_ens = yvpr_ens.argmax(axis=1) + 1
+
+        ytpr_ens = np.tensordot(test_stack, best_w, axes=([-1], [0]))
+        ytp_ens = ytpr_ens.argmax(axis=1) + 1
+
+        ens_train_t = sum(r["train_time_sec"] for r in test_results if r["model"] in avail_models)
+        ens_val_inf_t = sum(r["inference_time_sec"] for r in val_results if r["model"] in avail_models)
+        ens_test_inf_t = sum(r["inference_time_sec"] for r in test_results if r["model"] in avail_models)
+
+        _record_pair("Ensemble (Soft-Voting)", yvp_ens, yvpr_ens, ytp_ens, ytpr_ens, ens_train_t, ens_val_inf_t, ens_test_inf_t)
+
+        ens_estimator = SoftVotingWrapper(
+            models_dict={m: trained_models[m] for m in avail_models},
+            weights=best_w,
+        )
+        trained_models["Ensemble (Soft-Voting)"] = ens_estimator
+
     # SELECT BEST MODEL STRICTLY FROM VALIDATION METRICS (NEVER FROM TEST!)
     val_metrics_df = results_to_dataframe(val_results)
     test_metrics_df = results_to_dataframe(test_results)
@@ -760,8 +832,8 @@ def run_benchmark_suite(
     # raw_text_packaging vs strict_packaging vs packaging_plus_category vs extended_metadata
     # ------------------------------------------------------------------
     print("\n--- 4-Way Provenance Regime Comparison (Val & Untouched Test) ---", flush=True)
-    regime_val_rows = [r for r in val_results if r["model"] in ("LightGBM", "XGBoost", "Logistic Regression (No PCA)")]
-    regime_test_rows = [r for r in test_results if r["model"] in ("LightGBM", "XGBoost", "Logistic Regression (No PCA)")]
+    regime_val_rows = [r for r in val_results if r["model"] in ("LightGBM", "XGBoost", "Logistic Regression (No PCA)", "Ensemble (Soft-Voting)")]
+    regime_test_rows = [r for r in test_results if r["model"] in ("LightGBM", "XGBoost", "Logistic Regression (No PCA)", "Ensemble (Soft-Voting)")]
 
     for regime in ("strict_packaging", "packaging_plus_category", "extended_metadata"):
         ext_r = PackagingFeatureExtractor(feature_mode=regime, as_dataframe=False)
@@ -881,10 +953,10 @@ def run_benchmark_suite(
     old_vs_new = [
         {"version": "Pre-Audit Original (356 feats, 80/20)", "model": "LightGBM", "accuracy": 0.9588, "macro_f1": 0.9518, "notes": "Exploratory: HTML span tags, OFF parser flags, en:nutriscore, pre-CV fit"},
         {"version": "Round-1 Audited Exploratory (195 feats, 70/10/20)", "model": "LightGBM", "accuracy": 0.9384, "macro_f1": 0.9113, "notes": "Exploratory: best model selected on round-1 test split; used OFF additives_tags"},
-        {"version": "Round-2 Raw-Text Packaging (171 feats, Val-Selected)", "model": best_name, "accuracy": float(best_test_row["accuracy"]), "macro_f1": float(best_test_row["macro_f1"]), "notes": "Fresh untouched test; 100% raw text/nutrition, zero OFF parser tags"},
-        {"version": "Round-2 Strict Packaging (+OFF additives_tags, 195 feats)", "model": "LightGBM", "accuracy": float(r_strict["accuracy"]), "macro_f1": float(r_strict["macro_f1"]), "notes": "Fresh untouched test; adds OFF-parsed E-number tags"},
-        {"version": "Round-2 Packaging+Category (279 feats)", "model": "LightGBM", "accuracy": float(r_cat["accuracy"]), "macro_f1": float(r_cat["macro_f1"]), "notes": "Fresh untouched test; adds clean categories & countries"},
-        {"version": "Round-2 Extended Metadata (345 feats)", "model": "LightGBM", "accuracy": float(r_ext["accuracy"]), "macro_f1": float(r_ext["macro_f1"]), "notes": "Fresh untouched test; adds clean name/brand/labels/lang"},
+        {"version": "Round-2 Raw-Text Packaging (278 feats, Val-Selected)", "model": best_name, "accuracy": float(best_test_row["accuracy"]), "macro_f1": float(best_test_row["macro_f1"]), "notes": "Fresh untouched test; 100% raw text/nutrition, zero OFF parser tags"},
+        {"version": "Round-2 Strict Packaging (+OFF additives_tags, 289 feats)", "model": "LightGBM", "accuracy": float(r_strict["accuracy"]), "macro_f1": float(r_strict["macro_f1"]), "notes": "Fresh untouched test; adds OFF-parsed E-number tags"},
+        {"version": "Round-2 Packaging+Category (373 feats)", "model": "LightGBM", "accuracy": float(r_cat["accuracy"]), "macro_f1": float(r_cat["macro_f1"]), "notes": "Fresh untouched test; adds clean categories & countries"},
+        {"version": "Round-2 Extended Metadata (439 feats)", "model": "LightGBM", "accuracy": float(r_ext["accuracy"]), "macro_f1": float(r_ext["macro_f1"]), "notes": "Fresh untouched test; adds clean name/brand/labels/lang"},
         {"version": "Round-2 Full 1.08M Raw-Text Packaging", "model": "LightGBM", "accuracy": float(full_results[0]["accuracy"]), "macro_f1": float(full_results[0]["macro_f1"]), "notes": "754k train / 215k fresh untouched test"},
         {"version": "Round-2 Full 1.08M Strict Packaging (+additives_tags)", "model": "LightGBM", "accuracy": float(full_results[1]["accuracy"]), "macro_f1": float(full_results[1]["macro_f1"]), "notes": "754k train / 215k fresh untouched test"},
         {"version": "Round-2 Full 1.08M Extended Metadata", "model": "LightGBM", "accuracy": float(full_results[2]["accuracy"]), "macro_f1": float(full_results[2]["macro_f1"]), "notes": "754k train / 215k fresh untouched test"},
