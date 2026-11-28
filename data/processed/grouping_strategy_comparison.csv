@@ -1,0 +1,4 @@
+strategy,total_groups,max_group_size,p99_group_size,groups_gt_100_rows
+Strategy 1: Exact Ingr(>=12) else Name,963702,1677,3.0,59
+Strategy 2: Exact Ingr(>=20) else Name+Brand,991117,1157,3.0,34
+Strategy 3 (Selected): Near-Dup Ingr Skeleton(>=20) else Name+Brand,937604,1157,4.0,45

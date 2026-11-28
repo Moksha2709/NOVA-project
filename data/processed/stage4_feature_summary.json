@@ -1,8 +1,16 @@
 {
-  "n_train": 70001,
+  "n_train": 70000,
   "n_val": 10000,
-  "n_test": 19999,
+  "n_test": 20000,
   "modes": {
+    "raw_text_packaging": {
+      "n_features": 171,
+      "group_counts": {
+        "nutrition": 20,
+        "raw_text_additives": 11,
+        "ingredients": 140
+      }
+    },
     "strict_packaging": {
       "n_features": 195,
       "group_counts": {

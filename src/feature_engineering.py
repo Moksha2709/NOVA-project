@@ -1,4 +1,4 @@
-"""Stage 4 (Audited & Corrected): Leakage-free sklearn-compatible PackagingFeatureExtractor."""
+"""Stage 4 (Second-Round Audited): Provenance-explicit PackagingFeatureExtractor with raw_text_packaging mode."""
 
 from __future__ import annotations
 
@@ -36,15 +36,10 @@ NUTRITION_MISSING_FLAG_COLS = [
 ]
 
 MULTILINGUAL_STOPWORDS = [
-    # English
     "and", "or", "of", "in", "with", "from", "the", "for", "to", "as", "by", "on", "may", "contain", "contains", "less", "than",
-    # French
     "de", "du", "des", "la", "le", "les", "et", "en", "au", "aux", "avec", "sans", "ou", "pour", "par", "dans", "peut", "contenir",
-    # German
-    "und", "mit", "aus", "von", "der", "die", "das", "den", "im", "in", "kann", "spuren", "enthalten",
-    # Spanish / Italian / Portuguese / Dutch
+    "und", "mit", "aus", "von", "der", "die", "das", "den", "im", "kann", "spuren", "enthalten",
     "con", "sin", "el", "los", "las", "del", "por", "para", "di", "da", "il", "lo", "gli", "per", "puo", "contenere", "met", "zonder",
-    # Residual HTML / markup tokens (belt-and-suspenders guard)
     "span", "class", "allergen", "quot", "amp", "nbsp",
 ]
 
@@ -57,6 +52,18 @@ ADDITIVE_CLASS_PATTERNS = {
     "has_phosphate_raising_additive": re.compile(r":e(?:339|34[01]|45[0-2]|50[0-3])"),
     "has_flavour_enhancer_additive": re.compile(r":e6[2-5]\d"),
     "has_sweetener_additive": re.compile(r":e(?:42[01]|95\d|96\d)"),
+}
+
+# Raw-text E-number patterns (extracted directly from package ingredients_text, without OFF additives_tags)
+RAW_ENUM_CLASS_PATTERNS = {
+    "raw_enum_colour": re.compile(r"\be\s?1[0-8]\d[a-z]?\b"),
+    "raw_enum_preservative": re.compile(r"\be\s?2\d{2}[a-z]?\b"),
+    "raw_enum_antioxidant": re.compile(r"\be\s?3\d{2}[a-z]?\b"),
+    "raw_enum_emulsifier": re.compile(r"\be\s?(?:322|43[2-6]|47[1-9]|48[1-3]|49[1-5])[a-z]?\b"),
+    "raw_enum_thickener": re.compile(r"\be\s?(?:40\d|41\d|42[0-5]|44\d|46\d|14\d{2})[a-z]?\b"),
+    "raw_enum_raising_phosphate": re.compile(r"\be\s?(?:339|34[01]|45[0-2]|50[0-3])[a-z]?\b"),
+    "raw_enum_enhancer": re.compile(r"\be\s?6[2-5]\d[a-z]?\b"),
+    "raw_enum_sweetener": re.compile(r"\be\s?(?:42[01]|95\d|96\d)[a-z]?\b"),
 }
 
 INGREDIENT_KEYWORD_PATTERNS = {
@@ -87,6 +94,16 @@ RAW_ENUM_PATTERN = re.compile(r"\be\s?[1-9]\d{2,3}[a-z]?\b")
 EXCLUDED_LABEL_SUBSTRINGS = ("nutriscore", "ecoscore", "environmental", "nova")
 EXCLUDED_CATEGORIES = {"en:undefined"}
 
+GROUP_PROVENANCE = {
+    "nutrition": "raw_printed_nutrition_facts",
+    "ingredients": "raw_printed_ingredients_text",
+    "raw_text_additives": "raw_text_additive_regex_rules",
+    "additives": "off_parsed_additives_tags",
+    "categories": "off_taxonomy_categories_tags",
+    "countries": "off_packaging_countries_tags",
+    "metadata": "extended_product_metadata",
+}
+
 
 def _extract_top_tags(
     series: pd.Series,
@@ -109,17 +126,18 @@ def _extract_top_tags(
 
 
 class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
-    """Leakage-free scikit-learn transformer for food packaging & metadata modalities.
+    """Leakage-free scikit-learn transformer with explicit provenance separation.
 
     feature_mode:
-      - 'strict_packaging': nutrition + raw HTML-cleaned ingredients + additive signals only.
-      - 'packaging_plus_category': strict_packaging + clean categories & countries (no brand/name shortcuts).
-      - 'extended_metadata': adds product name, brand frequency, language, and non-leaking labels.
+      - 'raw_text_packaging': nutrition + HTML-cleaned raw ingredients + raw-text additive rules (NO OFF parser tags).
+      - 'strict_packaging': nutrition + HTML-cleaned raw ingredients + OFF-parsed additives_tags.
+      - 'packaging_plus_category': strict_packaging + clean categories & countries.
+      - 'extended_metadata': adds product name, brand frequency, language, and non-nutriscore labels.
     """
 
     def __init__(
         self,
-        feature_mode: str = "strict_packaging",
+        feature_mode: str = "raw_text_packaging",
         active_groups: tuple[str, ...] | None = None,
         top_additives_k: int = 25,
         top_categories_k: int = 60,
@@ -144,6 +162,8 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
     def _resolved_groups(self) -> tuple[str, ...]:
         if self.active_groups is not None:
             return self.active_groups
+        if self.feature_mode == "raw_text_packaging":
+            return ("nutrition", "ingredients", "raw_text_additives")
         if self.feature_mode == "strict_packaging":
             return ("nutrition", "additives", "ingredients")
         if self.feature_mode == "packaging_plus_category":
@@ -160,23 +180,27 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             med = float(df[col].median())
             self.nutr_medians_[col] = 0.0 if np.isnan(med) else med
 
-        self.top_additives_ = _extract_top_tags(df["additives_tags"], self.top_additives_k)
-        self.top_categories_ = _extract_top_tags(
-            df["categories_tags"], self.top_categories_k, exclude_exact=EXCLUDED_CATEGORIES
-        )
-        self.top_countries_ = _extract_top_tags(df["countries_tags"], self.top_countries_k)
-        self.top_labels_ = _extract_top_tags(
-            df["labels_tags"], self.top_labels_k, exclude_substrings=EXCLUDED_LABEL_SUBSTRINGS
-        )
-
         n_docs = max(len(df), 1)
         active = set(self._resolved_groups())
         dyn_min_df = min(15, max(1, n_docs // 200))
 
-        lang_counts = df["lang"].fillna("unknown").value_counts()
-        self.top_langs_ = list(lang_counts.head(self.top_langs_k).index)
+        self.top_additives_ = _extract_top_tags(df["additives_tags"], self.top_additives_k) if "additives" in active else []
+        self.top_categories_ = (
+            _extract_top_tags(df["categories_tags"], self.top_categories_k, exclude_exact=EXCLUDED_CATEGORIES)
+            if "categories" in active
+            else []
+        )
+        self.top_countries_ = _extract_top_tags(df["countries_tags"], self.top_countries_k) if "countries" in active else []
+        self.top_labels_ = (
+            _extract_top_tags(df["labels_tags"], self.top_labels_k, exclude_substrings=EXCLUDED_LABEL_SUBSTRINGS)
+            if "metadata" in active
+            else []
+        )
 
-        brand_counts = df["brands_clean"].fillna("").value_counts()
+        lang_counts = df["lang"].fillna("unknown").value_counts()
+        self.top_langs_ = list(lang_counts.head(self.top_langs_k).index) if "metadata" in active else []
+
+        brand_counts = df["brands_clean"].fillna("").value_counts() if "metadata" in active else pd.Series(dtype=int)
         self.brand_freq_ = {k: float(v / n_docs) for k, v in brand_counts.items() if k != ""}
 
         self.ingr_tfidf_ = None
@@ -216,7 +240,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
         groups: dict[str, list[str]] = {}
         blocks: list[pd.DataFrame] = []
 
-        # 1. Nutrition features (strict packaging)
+        # 1. Nutrition features (raw printed nutrition panel)
         if "nutrition" in active:
             nutr_dict: dict[str, np.ndarray] = {}
             nutr_dict["has_nutrition"] = df["has_nutrition"].to_numpy(dtype=np.float32)
@@ -247,7 +271,42 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             groups["nutrition"] = list(nutr_df.columns)
             blocks.append(nutr_df)
 
-        # 2. Additive features (strict packaging — zero OFF sweetener oracle flags, zero duplicate missing flags)
+        # 2a. Raw-text additive rules (extracted strictly from ingredients_text_clean, NO OFF additives_tags)
+        if "raw_text_additives" in active:
+            ing_text = df["ingredients_text_clean"].fillna("")
+            has_ing = df["has_ingredients_text"].to_numpy(dtype=np.float32)
+            raw_add_dict: dict[str, np.ndarray] = {}
+
+            unique_enums = ing_text.map(lambda s: float(len(set(RAW_ENUM_PATTERN.findall(s)))) if s else 0.0).to_numpy(
+                dtype=np.float32
+            )
+            raw_add_dict["raw_enum_unique_count"] = unique_enums
+            for cls_name, pattern in RAW_ENUM_CLASS_PATTERNS.items():
+                raw_add_dict[cls_name] = ing_text.str.contains(pattern, regex=True).to_numpy(dtype=np.float32)
+
+            cue_sum = (unique_enums > 0).astype(np.float32)
+            for kw_name in (
+                "kw_flavouring",
+                "kw_emulsifier_lecithin",
+                "kw_stabilizer_thickener",
+                "kw_modified_starch",
+                "kw_sweetener",
+                "kw_preservative",
+                "kw_colour",
+            ):
+                cue_sum = cue_sum + ing_text.str.contains(INGREDIENT_KEYWORD_PATTERNS[kw_name], regex=True).to_numpy(
+                    dtype=np.float32
+                )
+            raw_add_dict["raw_additive_cue_count"] = cue_sum.astype(np.float32)
+            raw_add_dict["raw_additives_none_detected"] = (
+                (has_ing == 1.0) & (unique_enums == 0.0) & (cue_sum == 0.0)
+            ).astype(np.float32)
+
+            raw_add_df = pd.DataFrame(raw_add_dict, index=df.index)
+            groups["raw_text_additives"] = list(raw_add_df.columns)
+            blocks.append(raw_add_df)
+
+        # 2b. OFF-parsed additive tags (provenance: Open Food Facts taxonomy parser)
         if "additives" in active:
             add_dict: dict[str, np.ndarray] = {
                 "additives_tag_count": df["additives_tag_count"].to_numpy(dtype=np.float32),
@@ -270,7 +329,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             groups["additives"] = list(add_df.columns)
             blocks.append(add_df)
 
-        # 3. Ingredient features (purely from HTML-stripped raw package text — zero OFF taxonomy parser counts!)
+        # 3. Ingredient features (purely from HTML-stripped raw package text)
         if "ingredients" in active:
             ing_text = df["ingredients_text_clean"].fillna("")
             has_ing = df["has_ingredients_text"].to_numpy(dtype=np.float32)
@@ -296,6 +355,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
 
             ing_eng_df = pd.DataFrame(ing_dict, index=df.index)
 
+            assert self.ingr_tfidf_ is not None
             ingr_mat = self.ingr_tfidf_.transform(ing_text).toarray().astype(np.float32)
             ingr_cols = [
                 f"tfidf_ingr__{tok.replace(' ', '_')}"
@@ -307,7 +367,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             groups["ingredients"] = list(ing_full_df.columns)
             blocks.append(ing_full_df)
 
-        # 4. Categories (without raw frequency memorization shortcuts or en:undefined)
+        # 4. Categories
         if "categories" in active:
             cat_sets = [set(x) if isinstance(x, (list, np.ndarray)) else set() for x in df["categories_tags"]]
             cat_dict: dict[str, np.ndarray] = {
@@ -340,7 +400,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             groups["countries"] = list(ctry_df.columns)
             blocks.append(ctry_df)
 
-        # 6. Extended Metadata (Brands, Product Name, Non-NutriScore Labels, Language)
+        # 6. Extended Metadata
         if "metadata" in active:
             label_sets = [set(x) if isinstance(x, (list, np.ndarray)) else set() for x in df["labels_tags"]]
             langs = df["lang"].fillna("unknown")
@@ -364,6 +424,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
             for lcode in self.top_langs_:
                 meta_dict[f"lang__{lcode}"] = (langs == lcode).to_numpy(dtype=np.float32)
 
+            assert self.name_tfidf_ is not None
             name_mat = self.name_tfidf_.transform(df["product_name_clean"].fillna("")).toarray().astype(np.float32)
             name_cols = [f"tfidf_name__{tok}" for tok in self.name_tfidf_.get_feature_names_out()]
 
@@ -392,11 +453,7 @@ class PackagingFeatureExtractor(BaseEstimator, TransformerMixin):
 def build_benchmark_features(
     processed_dir: Path = PROCESSED_DIR,
 ) -> dict[str, Any]:
-    """Fit extractors on train_bench ONLY for strict_packaging & extended_metadata verification artifacts.
-
-    Note: Stage 5-7 CV tuning fits PackagingFeatureExtractor INSIDE each CV fold via sklearn Pipeline;
-    these pre-exported matrices are solely for final inspection and fast downstream diagnostics.
-    """
+    """Fit extractors on train_bench ONLY for all 4 provenance regimes and export feature provenance table."""
     train_df = pd.read_parquet(processed_dir / "train_bench.parquet")
     val_df = pd.read_parquet(processed_dir / "val_bench.parquet")
     test_df = pd.read_parquet(processed_dir / "test_bench.parquet")
@@ -408,19 +465,20 @@ def build_benchmark_features(
         "modes": {},
     }
 
-    for mode in ("strict_packaging", "packaging_plus_category", "extended_metadata"):
+    provenance_rows: list[dict[str, str]] = []
+    for mode in ("raw_text_packaging", "strict_packaging", "packaging_plus_category", "extended_metadata"):
         ext = PackagingFeatureExtractor(feature_mode=mode, as_dataframe=True)
         ext.fit(train_df)
         X_tr = ext.transform(train_df)
         X_va = ext.transform(val_df)
         X_te = ext.transform(test_df)
 
-        if mode == "extended_metadata":
-            X_tr.to_parquet(processed_dir / "X_train_bench.parquet", index=False)
-            X_va.to_parquet(processed_dir / "X_val_bench.parquet", index=False)
-            X_te.to_parquet(processed_dir / "X_test_bench.parquet", index=False)
-            joblib.dump(ext, processed_dir / "feature_extractor.joblib")
-            with open(processed_dir / "feature_groups.json", "w", encoding="utf-8") as f:
+        if mode == "raw_text_packaging":
+            X_tr.to_parquet(processed_dir / "X_train_raw_text.parquet", index=False)
+            X_va.to_parquet(processed_dir / "X_val_raw_text.parquet", index=False)
+            X_te.to_parquet(processed_dir / "X_test_raw_text.parquet", index=False)
+            joblib.dump(ext, processed_dir / "feature_extractor_raw_text.joblib")
+            with open(processed_dir / "feature_groups_raw_text.json", "w", encoding="utf-8") as f:
                 json.dump(ext.feature_groups_, f, indent=2)
         elif mode == "strict_packaging":
             X_tr.to_parquet(processed_dir / "X_train_strict.parquet", index=False)
@@ -429,12 +487,31 @@ def build_benchmark_features(
             joblib.dump(ext, processed_dir / "feature_extractor_strict.joblib")
             with open(processed_dir / "feature_groups_strict.json", "w", encoding="utf-8") as f:
                 json.dump(ext.feature_groups_, f, indent=2)
+        elif mode == "extended_metadata":
+            X_tr.to_parquet(processed_dir / "X_train_bench.parquet", index=False)
+            X_va.to_parquet(processed_dir / "X_val_bench.parquet", index=False)
+            X_te.to_parquet(processed_dir / "X_test_bench.parquet", index=False)
+            joblib.dump(ext, processed_dir / "feature_extractor.joblib")
+            with open(processed_dir / "feature_groups.json", "w", encoding="utf-8") as f:
+                json.dump(ext.feature_groups_, f, indent=2)
+
+        for grp_name, cols in ext.feature_groups_.items():
+            for col in cols:
+                provenance_rows.append(
+                    {
+                        "feature_mode": mode,
+                        "feature_group": grp_name,
+                        "feature_name": col,
+                        "provenance": GROUP_PROVENANCE.get(grp_name, "unknown"),
+                    }
+                )
 
         summary["modes"][mode] = {
             "n_features": int(X_tr.shape[1]),
             "group_counts": {g: len(cols) for g, cols in ext.feature_groups_.items()},
         }
 
+    pd.DataFrame(provenance_rows).to_csv(processed_dir / "feature_provenance.csv", index=False)
     np.save(processed_dir / "y_train_bench.npy", train_df["nova_group"].to_numpy(dtype=np.int64))
     np.save(processed_dir / "y_val_bench.npy", val_df["nova_group"].to_numpy(dtype=np.int64))
     np.save(processed_dir / "y_test_bench.npy", test_df["nova_group"].to_numpy(dtype=np.int64))

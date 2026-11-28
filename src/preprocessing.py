@@ -1,4 +1,4 @@
-"""Stage 3 (Audited & Corrected): HTML stripping, clone quarantine, outlier sanitization, and 70/10/20 group-aware splitting."""
+"""Stage 3 (Second-Round Audited): HTML stripping, clone quarantine, near-duplicate overlap audit, and fresh 70/10/20 group split."""
 
 from __future__ import annotations
 
@@ -29,6 +29,9 @@ NUTRITION_100G_COLS = [
 ]
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+PCT_NUM_RE = re.compile(r"\b\d+(?:[.,]\d+)?\s*%?")
+NON_ALPHA_RE = re.compile(r"[^a-zà-ÿ\s]+")
+FILLER_WORDS_RE = re.compile(r"\b(?:and|or|of|in|with|de|du|des|et|en|und|mit|con|di|el|la|le|les)\b")
 
 
 def normalize_text(series: pd.Series) -> pd.Series:
@@ -42,6 +45,16 @@ def normalize_text(series: pd.Series) -> pd.Series:
 
     s = series.map(_clean_one)
     s = s.str.replace(r"[\r\n\t;•|]+", ", ", regex=True)
+    s = s.str.replace(r"\s+", " ", regex=True).str.strip()
+    return s
+
+
+def build_ingredient_skeleton(series: pd.Series) -> pd.Series:
+    """Normalize ingredients into a near-duplicate skeleton by removing percentages, digits, punctuation, and fillers."""
+    s = series.fillna("").astype(str).str.lower()
+    s = s.str.replace(PCT_NUM_RE, " ", regex=True)
+    s = s.str.replace(NON_ALPHA_RE, " ", regex=True)
+    s = s.str.replace(FILLER_WORDS_RE, " ", regex=True)
     s = s.str.replace(r"\s+", " ", regex=True).str.strip()
     return s
 
@@ -93,33 +106,73 @@ def _sample_by_groups(
     return sampled.sample(frac=1.0, random_state=seed).reset_index(drop=True)
 
 
+def compute_overlap_diagnostics(train_df: pd.DataFrame, eval_df: pd.DataFrame) -> dict[str, Any]:
+    """Check exact and near-duplicate overlap between train_df and eval_df across identifiers and text."""
+    out: dict[str, Any] = {}
+    n_eval = max(len(eval_df), 1)
+
+    for col in ["code", "split_group_id", "product_name_clean", "ingredients_text_clean"]:
+        tr_vals = set(train_df[col].dropna().astype(str)) - {""}
+        ev_series = eval_df[col].dropna().astype(str)
+        ev_vals = set(ev_series) - {""}
+        shared = tr_vals & ev_vals
+        pct_rows = float(100.0 * eval_df[col].isin(shared).sum() / n_eval)
+        out[col] = {"shared_unique": len(shared), "eval_rows_sharing_pct": round(pct_rows, 3)}
+
+    # Near-identical multi-ingredient skeleton overlap (skeleton length >= 20)
+    tr_skel = set(train_df.loc[train_df["ingr_skeleton"].str.len() >= 20, "ingr_skeleton"])
+    ev_skel_mask = eval_df["ingr_skeleton"].str.len() >= 20
+    ev_skel_shared = tr_skel & set(eval_df.loc[ev_skel_mask, "ingr_skeleton"])
+    pct_skel = float(100.0 * eval_df.loc[ev_skel_mask, "ingr_skeleton"].isin(ev_skel_shared).sum() / n_eval)
+    out["near_identical_ingr_skeleton_ge20"] = {
+        "shared_unique": len(ev_skel_shared),
+        "eval_rows_sharing_pct": round(pct_skel, 3),
+    }
+
+    # Exact (product_name_clean, brands_clean) overlap
+    tr_nb = set(
+        (train_df["product_name_clean"] + "||" + train_df["brands_clean"])[
+            (train_df["product_name_clean"] != "") & (train_df["brands_clean"] != "")
+        ]
+    )
+    ev_nb_series = eval_df["product_name_clean"] + "||" + eval_df["brands_clean"]
+    ev_nb_mask = (eval_df["product_name_clean"] != "") & (eval_df["brands_clean"] != "")
+    shared_nb = tr_nb & set(ev_nb_series[ev_nb_mask])
+    pct_nb = float(100.0 * ev_nb_series[ev_nb_mask].isin(shared_nb).sum() / n_eval)
+    out["product_name_plus_brand"] = {
+        "shared_unique": len(shared_nb),
+        "eval_rows_sharing_pct": round(pct_nb, 3),
+    }
+    return out
+
+
 def clean_and_split(
     parquet_path: Path = EXTRACTED_PARQUET,
     out_dir: Path = PROCESSED_DIR,
     bench_train_size: int = 70_000,
     bench_val_size: int = 10_000,
     bench_test_size: int = 20_000,
-    random_state: int = 42,
+    random_state: int = 2026,
 ) -> dict[str, Any]:
-    """Clean extracted dataset and create leakage-safe 70/10/20 group-stratified splits."""
+    """Clean extracted dataset, compare grouping strategies, and build fresh untouched 70/10/20 splits."""
     out_dir.mkdir(parents=True, exist_ok=True)
     df = pd.read_parquet(parquet_path)
     raw_count = len(df)
 
-    # 1. Deduplicate exact barcodes (keep entry with highest non-null count)
+    # 1. Deduplicate exact barcodes
     df["_non_null_score"] = df.notna().sum(axis=1)
     df = df.sort_values(["code", "_non_null_score"], ascending=[True, False])
     df = df.drop_duplicates(subset=["code"], keep="first").drop(columns=["_non_null_score"])
     after_code_dedup = len(df)
 
-    # 2. Normalize text columns (with HTML tag & entity stripping)
+    # 2. Normalize text columns (with HTML stripping) and ingredient near-duplicate skeletons
     df["product_name_clean"] = normalize_text(df["product_name"])
     df["generic_name_clean"] = normalize_text(df["generic_name"])
     df["ingredients_text_clean"] = normalize_text(df["ingredients_text"])
     df["brands_clean"] = normalize_text(df["brands"])
+    df["ingr_skeleton"] = build_ingredient_skeleton(df["ingredients_text_clean"])
 
-    # 3. Quarantine contradictory (name, ingredients) clones carrying >1 distinct NOVA label,
-    #    then deduplicate consistent exact clones.
+    # 3. Quarantine contradictory (name, ingredients) clones carrying >1 distinct NOVA label
     both_non_empty = (df["product_name_clean"] != "") & (df["ingredients_text_clean"] != "")
     pair_nova_n = (
         df.loc[both_non_empty]
@@ -144,19 +197,17 @@ def clean_and_split(
     df = df.loc[~dup_mask].reset_index(drop=True)
     after_clone_dedup = len(df)
 
-    # 4. Sanitize physically impossible & inconsistent nutrition values (set to NaN transparently)
+    # 4. Sanitize physically impossible & inconsistent nutrition values
     outlier_replaced: dict[str, int] = {}
     for col in [c for c in NUTRITION_100G_COLS if c != "energy_kcal_100g"]:
         invalid = (df[col] < 0) | (df[col] > 100)
         outlier_replaced[col] = int(invalid.sum())
         df.loc[invalid, col] = np.nan
 
-    # Pure lipid is 900 kcal/100g; values > 900 kcal/100g are physically impossible per 100g
     invalid_kcal = (df["energy_kcal_100g"] < 0) | (df["energy_kcal_100g"] > 900)
     outlier_replaced["energy_kcal_100g_gt900_or_lt0"] = int(invalid_kcal.sum())
     df.loc[invalid_kcal, "energy_kcal_100g"] = np.nan
 
-    # Macro sub-component consistency checks
     sugars_gt_carbs = df["sugars_100g"] > (df["carbohydrates_100g"] + 0.5)
     outlier_replaced["sugars_gt_carbs"] = int(sugars_gt_carbs.sum())
     df.loc[sugars_gt_carbs, "sugars_100g"] = np.nan
@@ -165,7 +216,6 @@ def clean_and_split(
     outlier_replaced["sat_fat_gt_fat"] = int(sat_gt_fat.sum())
     df.loc[sat_gt_fat, "saturated_fat_100g"] = np.nan
 
-    # Derive missing salt from sodium (salt = sodium * 2.5) once, then avoid collinear sodium duplication downstream
     salt_from_na = df["salt_100g"].isna() & df["sodium_100g"].notna()
     df.loc[salt_from_na, "salt_100g"] = (df.loc[salt_from_na, "sodium_100g"] * 2.5).clip(upper=100)
 
@@ -189,7 +239,6 @@ def clean_and_split(
         (df["has_ingredients_text"] == 0) & (df["additives_tag_count"] == 0)
     ).astype(np.int8)
 
-    # Drop database-only / parser-oracle columns so they cannot enter downstream pipelines
     drop_oracle_cols = [
         "known_ingredients_n",
         "unknown_ingredients_n",
@@ -217,35 +266,51 @@ def clean_and_split(
     for col in list_cols:
         df[col] = df[col].apply(lambda x: list(x) if isinstance(x, (list, np.ndarray)) else [])
 
-    # 6. Improved balanced group key (prevents recipe leakage AND avoids giant generic empty-ingredient clusters):
-    #    - Multi-ingredient products (len >= 20): group by normalized ingredient formula hash.
-    #    - Short/empty ingredients with name+brand: group by (product_name_clean, brands_clean) so pack sizes stay together
-    #      without lumping 1,600+ distinct olive oils/honeys from different brands into one massive group.
-    #    - Short/empty ingredients with name only: group by product_name_clean.
-    #    - Otherwise: barcode.
-    ingr_multi = df["ingredients_text_clean"].str.len() >= 20
+    # 6. Compare alternative grouping strategies before finalizing split_group_id
     has_nb = (df["product_name_clean"] != "") & (df["brands_clean"] != "")
     has_n = df["product_name_clean"] != ""
+    nb_hash = (df["product_name_clean"] + "||" + df["brands_clean"]).map(_stable_hash)
+    name_hash = df["product_name_clean"].map(_stable_hash)
 
-    nb_keys = (df["product_name_clean"] + "||" + df["brands_clean"]).map(_stable_hash)
-    group_keys = np.where(
-        ingr_multi,
+    g_strat1 = np.where(
+        df["ingredients_text_clean"].str.len() >= 12,
         "ingr_" + df["ingredients_text_clean"].map(_stable_hash),
-        np.where(
-            has_nb,
-            "nb_" + nb_keys,
-            np.where(
-                has_n,
-                "name_" + df["product_name_clean"].map(_stable_hash),
-                "code_" + df["code"].astype(str),
-            ),
-        ),
+        np.where(has_n, "name_" + name_hash, "code_" + df["code"].astype(str)),
     )
-    df["split_group_id"] = group_keys
+    g_strat2 = np.where(
+        df["ingredients_text_clean"].str.len() >= 20,
+        "ingr_" + df["ingredients_text_clean"].map(_stable_hash),
+        np.where(has_nb, "nb_" + nb_hash, np.where(has_n, "name_" + name_hash, "code_" + df["code"].astype(str))),
+    )
+    # Strategy 3 (Selected): near-duplicate ingredient skeleton (>=20 chars) else (name, brand) else name else code
+    g_strat3 = np.where(
+        df["ingr_skeleton"].str.len() >= 20,
+        "skel_" + df["ingr_skeleton"].map(_stable_hash),
+        np.where(has_nb, "nb_" + nb_hash, np.where(has_n, "name_" + name_hash, "code_" + df["code"].astype(str))),
+    )
 
+    strat_rows = []
+    for s_name, g_arr in [
+        ("Strategy 1: Exact Ingr(>=12) else Name", g_strat1),
+        ("Strategy 2: Exact Ingr(>=20) else Name+Brand", g_strat2),
+        ("Strategy 3 (Selected): Near-Dup Ingr Skeleton(>=20) else Name+Brand", g_strat3),
+    ]:
+        vc = pd.Series(g_arr).value_counts()
+        strat_rows.append(
+            {
+                "strategy": s_name,
+                "total_groups": int(len(vc)),
+                "max_group_size": int(vc.max()),
+                "p99_group_size": float(vc.quantile(0.99)),
+                "groups_gt_100_rows": int((vc > 100).sum()),
+            }
+        )
+    pd.DataFrame(strat_rows).to_csv(out_dir / "grouping_strategy_comparison.csv", index=False)
+
+    df["split_group_id"] = g_strat3
     grp_sizes = df["split_group_id"].value_counts()
 
-    # 7. 10-fold StratifiedGroupKFold -> 70% train / 10% val / 20% test
+    # 7. Fresh 10-fold StratifiedGroupKFold (seed=2026) -> 70% train / 10% val / 20% untouched test
     sgkf = StratifiedGroupKFold(n_splits=10, shuffle=True, random_state=random_state)
     y = df["nova_group"].to_numpy()
     groups = df["split_group_id"].to_numpy()
@@ -259,27 +324,30 @@ def clean_and_split(
     val_full = df.iloc[val_idx].reset_index(drop=True)
     test_full = df.iloc[test_idx].reset_index(drop=True)
 
-    # Verify zero overlap across barcodes and groups
-    s_tr_g, s_va_g, s_te_g = set(train_full["split_group_id"]), set(val_full["split_group_id"]), set(test_full["split_group_id"])
-    shared_groups = len(s_tr_g & s_va_g) + len(s_tr_g & s_te_g) + len(s_va_g & s_te_g)
-    s_tr_c, s_va_c, s_te_c = set(train_full["code"]), set(val_full["code"]), set(test_full["code"])
-    shared_codes = len(s_tr_c & s_va_c) + len(s_tr_c & s_te_c) + len(s_va_c & s_te_c)
-    assert shared_groups == 0 and shared_codes == 0, "Split leakage detected!"
+    full_overlap_train_test = compute_overlap_diagnostics(train_full, test_full)
+    full_overlap_train_val = compute_overlap_diagnostics(train_full, val_full)
+    assert full_overlap_train_test["code"]["shared_unique"] == 0
+    assert full_overlap_train_test["split_group_id"]["shared_unique"] == 0
+    assert full_overlap_train_test["near_identical_ingr_skeleton_ge20"]["shared_unique"] == 0
 
     train_full.to_parquet(out_dir / "train_full.parquet", index=False)
     val_full.to_parquet(out_dir / "val_full.parquet", index=False)
     test_full.to_parquet(out_dir / "test_full.parquet", index=False)
 
-    # 8. Group-preserving stratified benchmark subsets (70k train / 10k val / 20k test)
+    # 8. Group-preserving stratified benchmark subsets (70k / 10k / 20k)
     train_bench = _sample_by_groups(train_full, bench_train_size, random_state)
     val_bench = _sample_by_groups(val_full, bench_val_size, random_state + 1)
     test_bench = _sample_by_groups(test_full, bench_test_size, random_state + 2)
+
+    bench_overlap_train_test = compute_overlap_diagnostics(train_bench, test_bench)
+    bench_overlap_train_val = compute_overlap_diagnostics(train_bench, val_bench)
 
     train_bench.to_parquet(out_dir / "train_bench.parquet", index=False)
     val_bench.to_parquet(out_dir / "val_bench.parquet", index=False)
     test_bench.to_parquet(out_dir / "test_bench.parquet", index=False)
 
     summary = {
+        "random_state": int(random_state),
         "raw_valid_rows": int(raw_count),
         "after_barcode_dedup": int(after_code_dedup),
         "contradictory_clone_rows_removed": contradictory_rows,
@@ -296,8 +364,10 @@ def clean_and_split(
         "train_full_nova_pct": (train_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
         "val_full_nova_pct": (val_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
         "test_full_nova_pct": (test_full["nova_group"].value_counts(normalize=True).sort_index() * 100).round(2).to_dict(),
-        "shared_codes_across_splits": int(shared_codes),
-        "shared_groups_across_splits": int(shared_groups),
+        "full_overlap_train_vs_test": full_overlap_train_test,
+        "full_overlap_train_vs_val": full_overlap_train_val,
+        "bench_overlap_train_vs_test": bench_overlap_train_test,
+        "bench_overlap_train_vs_val": bench_overlap_train_val,
         "train_bench_rows": int(len(train_bench)),
         "val_bench_rows": int(len(val_bench)),
         "test_bench_rows": int(len(test_bench)),
