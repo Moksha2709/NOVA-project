@@ -1,52 +1,52 @@
 {
-  "best_model": "LightGBM",
-  "total_test_samples": 20000,
-  "total_errors": 824,
-  "error_rate_pct": 4.12,
-  "mean_confidence_correct": 0.9942,
-  "mean_confidence_errors": 0.8891,
-  "missing_ingredients_pct_correct": 5.19,
-  "missing_ingredients_pct_errors": 0.12,
+  "best_model": "LightGBM (strict_packaging)",
+  "total_test_samples": 19999,
+  "total_errors": 1231,
+  "error_rate_pct": 6.16,
+  "mean_confidence_correct": 0.9729,
+  "mean_confidence_errors": 0.7801,
+  "missing_ingredients_pct_correct": 4.51,
+  "missing_ingredients_pct_errors": 5.12,
   "top_confusion_pairs": [
     {
       "true": 4,
       "pred": 3,
-      "count": 347
+      "count": 373
     },
     {
       "true": 3,
       "pred": 4,
-      "count": 195
+      "count": 298
     },
     {
       "true": 3,
       "pred": 1,
-      "count": 89
+      "count": 146
     },
     {
       "true": 1,
       "pred": 3,
-      "count": 72
+      "count": 128
+    },
+    {
+      "true": 1,
+      "pred": 2,
+      "count": 68
     },
     {
       "true": 4,
       "pred": 1,
-      "count": 69
+      "count": 63
     },
     {
       "true": 1,
       "pred": 4,
-      "count": 24
-    },
-    {
-      "true": 4,
-      "pred": 2,
-      "count": 10
+      "count": 56
     },
     {
       "true": 2,
-      "pred": 3,
-      "count": 9
+      "pred": 1,
+      "count": 39
     }
   ]
 }
