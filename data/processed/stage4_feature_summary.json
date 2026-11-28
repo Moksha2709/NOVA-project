@@ -1,0 +1,36 @@
+{
+  "n_train": 70001,
+  "n_val": 10000,
+  "n_test": 19999,
+  "modes": {
+    "strict_packaging": {
+      "n_features": 195,
+      "group_counts": {
+        "nutrition": 20,
+        "additives": 35,
+        "ingredients": 140
+      }
+    },
+    "packaging_plus_category": {
+      "n_features": 279,
+      "group_counts": {
+        "nutrition": 20,
+        "additives": 35,
+        "ingredients": 140,
+        "categories": 62,
+        "countries": 22
+      }
+    },
+    "extended_metadata": {
+      "n_features": 345,
+      "group_counts": {
+        "nutrition": 20,
+        "additives": 35,
+        "ingredients": 140,
+        "categories": 62,
+        "countries": 22,
+        "metadata": 66
+      }
+    }
+  }
+}
