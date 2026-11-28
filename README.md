@@ -1,75 +1,69 @@
-# How Processed Is This Food? — NOVA Group Prediction
+# How Processed Is This Food? — NOVA Group Prediction (Audited)
 
-Multi-class machine learning system to predict the **NOVA food processing group (1–4)** of packaged food products from packaging information (ingredients, additives, nutrition facts, categories, countries, and product metadata), using the Open Food Facts database.
+Multi-class machine learning system to predict the **NOVA food processing group (1–4)** of packaged food products from packaging information using the Open Food Facts database. Following a full scientific audit ([AUDIT_REPORT.md](AUDIT_REPORT.md)), the pipeline separates **Strict Packaging-Only** features (`195` features: nutrition, HTML-cleaned raw ingredients, additive signals) from **Extended Metadata** (`345` features), uses **fold-wise `StratifiedGroupKFold` cross-validation**, and enforces a **70/10/20** group-aware split.
 
 ## Project Status
 
-| Stage | Description | Status | Notes |
+| Stage / Phase | Description | Status | Notes |
 | ----- | ----------- | ------ | ----- |
-| Stage 1 | Dataset Collection & Inspection | Completed | Downloaded `food.parquet` (7.18 GiB, 4,807,583 rows); extracted 1,120,043 valid NOVA (1–4) rows into `data/processed/nova_valid_products.parquet` (257.64 MB) |
-| Stage 2 | Exploratory Data Analysis (EDA) | Completed | Analyzed class imbalance, multilingual distribution, missingness by NOVA, outliers, correlations, and label reliability; generated 7 EDA plots |
-| Stage 3 | Data Cleaning & Preprocessing | Completed | Removed 21 duplicate barcodes and 41,038 exact clones (`1,078,984` clean rows); sanitized nutrition outliers; created leakage-safe 80/20 `StratifiedGroupKFold` split (`863,187` train / `215,797` test, `0` shared groups) + `80k`/`20k` benchmark split |
-| Stage 4 | Feature Engineering | Completed | Built `356` fit-on-train packaging features across 5 modalities (`nutrition`: 25, `additives`: 38, `ingredients`: 141, `categories`: 64, `metadata`: 88) |
-| Stage 5 | Train/Test Split & Majority Baseline | Completed | Majority Baseline evaluated (`Accuracy = 0.6528`, `Macro F1 = 0.1975`) |
-| Stage 6 | Model Benchmarking | Completed | Tuned and benchmarked all 10 required models + full-scale `1.08M`-row `LightGBM` verification |
-| Stage 7 | Evaluation & Model Comparison | Completed | Saved `results/metrics.csv`, `results/metrics_with_full_scale.csv`, confusion matrices, and benchmark plots |
-| Stage 8 | Extra Analysis & Visualization | Completed | Ran 14 information-recovery & ablation experiments (`E1–E9` + leave-one-group-out), SHAP per-class & NOVA-4 interpretability, error analysis (`4.12%` error rate), and 2D PCA/t-SNE separation |
-| Stage 9 | Final Report & Deliverables | Completed | Generated `Final_Report.pdf`, 5 modular notebooks in `notebooks/`, `results/`, and final `README.md` |
+| Stage 1 | Dataset Collection & Inspection | Completed | Downloaded `food.parquet` (7.18 GiB, `4,807,583` rows, `111` columns); extracted `1,120,043` valid NOVA (1–4) rows |
+| Stage 2 | Exploratory Data Analysis (EDA) | Completed | Analyzed class imbalance, multilingual distribution, missingness by NOVA, outliers, correlations, and label reliability |
+| Stage 3 (Audited) | Cleaning, Deduplication & 70/10/20 Split | Completed | Stripped HTML markup; quarantined `3,002` contradictory clone rows; removed `39,771` consistent clones (`1,077,249` clean rows); dropped 7 DB parser-oracle fields; `754,073` train / `107,725` val / `215,451` test (`0` shared barcodes/groups) |
+| Stage 4 (Audited) | Leakage-Free Packaging Feature Engineering | Completed | Sklearn-compatible `PackagingFeatureExtractor` with `strict_packaging` (`195`), `packaging_plus_category` (`279`), and `extended_metadata` (`345`) |
+| Stages 5–7 (Audited) | Fold-Wise CV Benchmarking & Calibration | Completed | Benchmarked all 10 mandatory models with fold-wise CV, imbalance study (`val`), ROC/PR & calibration curves, and full-scale `1.08M` verification |
+| Stage 8 (Audited) | Extra Analysis, SHAP & Robustness | Completed | `16` modality/ablation runs, SHAP on `strict_packaging`, error analysis, train-fitted 2D PCA/t-SNE, and language/country/unseen-brand robustness |
+| Stage 9 (Audited) | Final Report, Tests & Deliverables | Completed | Generated [Final_Report.pdf](Final_Report.pdf), [AUDIT_REPORT.md](AUDIT_REPORT.md), `9/9` passing `pytest` checks, notebooks, and final `README.md` |
 
-### Stage 8 Key Findings (Information Recovery, Ablation & Interpretability)
+## Pre-Audit vs. Audited Results Comparison
 
-- **Information Recovery (Macro F1 / NOVA 4 F1):**
-  - `E1: Nutrition Only` = `0.6430` / `0.8121`
-  - `E2: Categories Only` = `0.6996` / `0.7518`
-  - `E3: Ingredients Only` = `0.8470` / `0.9511`
-  - `E4: Additives Only` = `0.5976` / `0.8677`
-  - `E5: Metadata Only` = `0.4781` / `0.7243`
-  - `E6: Ingredients + Additives` = `0.8665` / `0.9696`
-  - `E7: Ingredients + Additives + Categories` = `0.9450` / `0.9734`
-  - `E8: Nutrition + Categories (No Text)` = `0.8081` / `0.8760`
-  - `E9: All Features` = `0.9518` / `0.9751`
-- **Leave-One-Group-Out Ablation (vs `0.9518` full Macro F1):** Dropping **Ingredients** causes the largest drop (`0.8879`, `-0.0639`), followed by **Categories** (`0.9184`, `-0.0334`), **Additives** (`0.9372`, `-0.0146`), and **Nutrition** (`0.9486`, `-0.0032`), while **Metadata** is redundant (`0.9520`).
-- **Top SHAP Drivers:** `ingredients_n`, `ingredient_text_len`, `additives_tag_count`, `has_thickener_stabilizer_additive`, `kw_flavouring`, `ingredient_comma_count`, `cat__en_fats`, and `kw_salt`.
-- **Error Analysis:** `824` errors on `20,000` test rows (`4.12%`); `65.8%` of errors lie on the **NOVA 3 vs NOVA 4** boundary (`347` true 4 -> pred 3; `195` true 3 -> pred 4), reflecting crowd-sourced label noise and ultra-processed formulations lacking E-number tags.
+| Pipeline Version | Model | Accuracy | Macro F1 | Key Methodological Difference |
+| --- | --- | --- | --- | --- |
+| Pre-Audit Original (356 feats, 80/20) | LightGBM | 0.9588 | 0.9518 | Included HTML `<span>` tags, OFF parser flags, `en:nutriscore`, brands/names, pre-CV extractor fitting |
+| Pre-Audit Original (Full 1.08M) | LightGBM | 0.9648 | 0.9608 | Pre-audit leaked feature extractor on 863k/215k |
+| **Corrected Strict Packaging (195 feats, 70/10/20)** | **LightGBM** | **0.9384** | **0.9113** | Fold-wise CV, HTML stripped, zero DB/brand/category/name shortcuts |
+| Corrected Packaging+Category (279 feats, 70/10/20) | LightGBM | 0.9544 | 0.9463 | Strict packaging + clean categories & countries (no brand/name shortcuts) |
+| Corrected Extended Metadata (345 feats, 70/10/20) | LightGBM | 0.9539 | 0.9456 | Clean extended metadata (zero HTML/DB/`nutriscore` leakage) |
+| **Corrected Full 1.08M Strict Packaging** | **LightGBM** | **0.9490** | **0.9234** | Full `754,073` train / `215,451` test (`strict_packaging`) |
+| Corrected Full 1.08M Extended Metadata | LightGBM | 0.9652 | 0.9596 | Full `754,073` train / `215,451` test (clean `extended_metadata`) |
 
-### Stage 5–7 Benchmark Results (20,000-Product Test Set, Ranked by Macro F1)
+## Audited Benchmark Results (`strict_packaging`, 19,999 Test Products)
 
-| Model | Accuracy | Macro F1 | Weighted F1 | OVR ROC-AUC | Train (s) | Infer (s) |
-| ----- | -------- | -------- | ----------- | ----------- | --------- | --------- |
-| **LightGBM (Full 1.08M Split)** | **0.9648** | **0.9608** | **0.9652** | **0.9973** | 73.71 | 8.133 |
-| **LightGBM** | **0.9588** | **0.9518** | **0.9591** | **0.9959** | 29.88 | 0.758 |
-| XGBoost | 0.9578 | 0.9500 | 0.9580 | 0.9958 | 32.39 | 0.109 |
-| CatBoost | 0.9532 | 0.9435 | 0.9533 | 0.9945 | 144.90 | 0.028 |
-| Random Forest (Tuned) | 0.9458 | 0.9354 | 0.9462 | 0.9934 | 10.87 | 0.220 |
-| Gradient Boosting (sklearn) | 0.9460 | 0.9346 | 0.9461 | 0.9928 | 98.66 | 0.469 |
-| Logistic Regression (No PCA) | 0.9292 | 0.9166 | 0.9311 | 0.9913 | 4.21 | 0.028 |
-| Decision Tree (Tuned) | 0.9307 | 0.9138 | 0.9314 | 0.9822 | 3.48 | 0.007 |
-| PCA (95% Var, 236 PCs) + Logistic Regression | 0.9200 | 0.9035 | 0.9223 | 0.9897 | 6.01 | 0.049 |
-| AdaBoost | 0.9133 | 0.8928 | 0.9129 | 0.9725 | 88.37 | 0.926 |
-| Majority Baseline | 0.6528 | 0.1975 | 0.5157 | 0.5000 | 0.02 | 0.000 |
+| Model | Accuracy | Macro F1 | Weighted F1 | OVR ROC-AUC | Brier | Train (s) | Infer (s) |
+| ----- | -------- | -------- | ----------- | ----------- | ----- | --------- | --------- |
+| **LightGBM (Full 1.08M, strict_packaging)** | **0.9490** | **0.9234** | **0.9490** | **0.9930** | **0.0789** | 29.18 | 6.819 |
+| **LightGBM** | **0.9384** | **0.9113** | **0.9386** | **0.9908** | **0.0946** | 14.86 | 0.604 |
+| XGBoost | 0.9381 | 0.9113 | 0.9383 | 0.9911 | 0.0930 | 31.03 | 0.112 |
+| Random Forest (Tuned) | 0.9333 | 0.9058 | 0.9340 | 0.9883 | 0.1038 | 5.95 | 0.181 |
+| CatBoost | 0.9327 | 0.9041 | 0.9328 | 0.9891 | 0.1023 | 119.71 | 0.029 |
+| Gradient Boosting (sklearn) | 0.9269 | 0.8952 | 0.9270 | 0.9876 | 0.1090 | 87.68 | 0.502 |
+| Decision Tree (Tuned) | 0.9204 | 0.8862 | 0.9211 | 0.9787 | 0.1242 | 1.72 | 0.005 |
+| Logistic Regression (No PCA) | 0.9226 | 0.8859 | 0.9232 | 0.9859 | 0.1180 | 1.72 | 0.016 |
+| PCA (95% Var, 134 PCs) + Logistic Regression | 0.9206 | 0.8847 | 0.9212 | 0.9848 | 0.1221 | 2.59 | 0.025 |
+| AdaBoost | 0.9026 | 0.8663 | 0.9024 | 0.9731 | 0.6936 | 52.02 | 0.404 |
+| Majority Baseline | 0.6536 | 0.1976 | 0.5167 | 0.5000 | 0.6927 | 0.00 | 0.000 |
 
-### Key Stage 1 & Stage 2 Findings
-- **Raw dataset (`food.parquet`):** `4,807,583` products across `116` columns; `1,120,043` (`23.3%`) carry valid NOVA labels (`1–4`), spanning `1,120,022` unique barcodes.
-- **Class imbalance:** NOVA 1 = `133,115` (`11.88%`), NOVA 2 = `65,515` (`5.85%`), NOVA 3 = `204,477` (`18.26%`), NOVA 4 = `716,936` (`64.01%`).
-- **Informative missingness:** `ingredients_text` is missing for `70.98%` of NOVA 2 products vs `4.91%` of NOVA 1 and `0.00%` of NOVA 3/4; `categories_tags` is missing for `17.00%` of NOVA 4 vs `0.00%` of NOVA 1–3.
-- **Multilingual & duplicate structure:** Top languages are `en` (`533,806`), `fr` (`309,352`), `de` (`92,771`), `es` (`57,299`). `140,257` records share duplicate non-empty `ingredients_text` and `41,539` share `(product_name, ingredients_text)`, motivating group-aware splitting.
-- **Label noise & rule-derived signals:** `7,756` NOVA 1 products have `additives_n > 0`, while `96,241` NOVA 4 products have `additives_n == 0` (ultra-processed via industrial ingredients without E-numbers).
+## Audited Stage 8 Key Findings
+
+- **Modality Recovery (LightGBM, Macro F1 / NOVA 4 F1):** `E1: Nutrition Only` (`0.6847` / `0.8561`), `E2: Categories Only` (`0.6890` / `0.8486`), `E3: Ingredients Only` (`0.8494` / `0.9525`), `E4: Additives Only` (`0.5518` / `0.8859`), `E6: Ingredients + Additives` (`0.8696` / `0.9673`), `E7: Strict Packaging` (`0.9113` / `0.9689`), `E9: Packaging + Categories + Countries` (`0.9463` / `0.9723`), `E10: Extended Metadata` (`0.9456` / `0.9717`).
+- **Strict Packaging Ablation (vs `0.9113`):** Removing `Ingredients` causes `-0.0928` Macro F1 (`0.8185`), removing `Nutrition` causes `-0.0417` (`0.8696`), and removing `Additives` causes `-0.0139` (`0.8974`).
+- **Missing-Ingredients Subgroup Effect:** On the `Complete-Ingredients` subgroup (`has_ingredients_text=1`, `19,090` rows), `strict_packaging` achieves `Macro F1 = 0.8892` (`Accuracy = 0.9388`). On `has_ingredients_text=0` (`909` rows), `strict_packaging` gets `0.7578` while `extended_metadata` gets `1.0000` due to category/name resolution of unlabelled NOVA 1/2 oils and honeys.
+- **Language & Unseen-Brand Generalization:** Strict Macro F1 is `0.9315` (FR), `0.9208` (EN), `0.9154` (IT), `0.8796` (ES), `0.8744` (DE), and `0.7888` on other languages; on unseen brands vs seen brands, Strict Macro F1 is `0.8958` vs `0.9135`.
+- **Top Strict Packaging SHAP Drivers:** `ingredient_comma_count`, `kw_flavouring`, `additives_tag_count`, `ingredient_text_len`, `has_ingredients_text`, `has_thickener_stabilizer_additive`, `kw_salt`, `kw_sugar_syrup`, `salt_100g`, and `has_emulsifier_additive`.
 
 ## Dataset Source & Citation
 
 - **Source:** Open Food Facts Product Database on Hugging Face (`openfoodfacts/product-database`, `food.parquet`)
 - **URL:** `https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true`
-- **Download Date:** 2026-11-28
-- **License:** Open Database License (ODbL) — Open Food Facts contributors
+- **Download Date:** 2026-11-28 | **Size:** 7.72 GB (`7,716,177,869` bytes) | **License:** Open Database License (ODbL)
 
 ## Project Structure
 
 ```text
 c:\mlproject\
 ├── data/
-│   ├── raw/                  # Original downloaded food.parquet
-│   └── processed/            # Cleaned, split, and feature-engineered artifacts
-├── notebooks/                # Stagewise exploration and analysis notebooks
+│   ├── raw/                  # Original downloaded food.parquet (gitignored)
+│   └── processed/            # Cleaned splits, feature artifacts & JSON summaries
+├── notebooks/                # Modular stagewise Jupyter notebooks (01–05)
 ├── src/                      # Modular Python pipeline
 │   ├── data_loader.py
 │   ├── eda.py
@@ -80,33 +74,48 @@ c:\mlproject\
 │   ├── visualization.py
 │   ├── extra_analysis.py
 │   └── report_generator.py
+├── tests/
+│   └── test_pipeline.py      # Automated anti-leakage & integrity test suite (9 tests)
 ├── results/
 │   ├── metrics.csv
 │   ├── metrics_with_full_scale.csv
+│   ├── regime_comparison.csv
+│   ├── imbalance_comparison.csv
+│   ├── old_vs_corrected_comparison.csv
+│   ├── model_efficiency.csv
 │   ├── ablation_results.csv
+│   ├── robustness_subgroups.csv
 │   ├── confusion_matrices/
 │   ├── plots/
 │   └── best_model/
+├── AUDIT_REPORT.md
+├── Final_Report.pdf
 ├── README.md
-├── requirements.txt
-└── Final_Report.pdf
+└── requirements.txt
 ```
 
-## Environment & Run Order
+## Environment & Execution Instructions
 
-Python 3.14+ (`C:\Users\moksh\AppData\Local\Python\bin\python.exe`). Install dependencies with:
+Python 3.14+ (`C:\Users\moksh\AppData\Local\Python\bin\python.exe`). Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Run the full pipeline sequentially from `c:\mlproject`:
+Download dataset into `data/raw/food.parquet`:
 
-1. `python run_stage1.py` — Inspect raw `data/raw/food.parquet` and extract valid NOVA (1–4) products.
-2. `python run_stage2_eda.py` — Run EDA summary and generate `results/plots/01_*.png` through `07_*.png`.
-3. `python run_stage3_preprocessing.py` — Deduplicate, sanitize nutrition outliers, and create leakage-safe `StratifiedGroupKFold` splits.
-4. `python run_stage4_features.py` — Fit packaging feature extractor on train split and generate `356` features across 5 modalities.
-5. `python run_stage5_to_7_benchmark.py` — Train/tune Majority Baseline, Decision Tree, Random Forest, PCA vs No-PCA Logistic Regression, AdaBoost, Gradient Boosting (sklearn), XGBoost, LightGBM, CatBoost, and full-scale 1.08M verification.
-6. `python run_stage8_extra_analysis.py` — Run E1–E9 modality recovery, leave-one-group-out ablation, SHAP, error analysis, and 2D PCA/t-SNE projections.
+```bash
+curl -L -o data/raw/food.parquet "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true"
+```
+
+Run the complete audited pipeline sequentially from `c:\mlproject`:
+
+1. `python run_stage1.py` — Inspect raw `food.parquet` and extract valid NOVA (1–4) rows.
+2. `python run_stage2_eda.py` — Run EDA summary and generate `results/plots/01_*.png`–`07_*.png`.
+3. `python run_stage3_preprocessing.py` — Strip HTML, quarantine contradictory clones, sanitize nutrition, and create 70/10/20 group-stratified splits.
+4. `python run_stage4_features.py` — Verify and export `strict_packaging`, `packaging_plus_category`, and `extended_metadata` features.
+5. `python run_stage5_to_7_benchmark.py` — Run fold-wise leak-free CV across all 10 models, imbalance comparison, regime comparison, calibration/ROC/PR plots, and 1.08M verification.
+6. `python run_stage8_extra_analysis.py` — Run modality recovery, ablation, SHAP, error analysis, leak-free 2D PCA/t-SNE, and subgroup robustness.
 7. `python run_stage9_report.py` — Generate `Final_Report.pdf`.
-8. `python build_notebooks.py` — Regenerate the 5 modular notebooks in `notebooks/`.
+8. `python build_notebooks.py` — Regenerate `notebooks/01_*.ipynb`–`05_*.ipynb`.
+9. `python -m pytest -v tests/test_pipeline.py` — Run all automated anti-leakage and pipeline integrity tests.
