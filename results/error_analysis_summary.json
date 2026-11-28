@@ -1,0 +1,52 @@
+{
+  "best_model": "LightGBM",
+  "total_test_samples": 20000,
+  "total_errors": 824,
+  "error_rate_pct": 4.12,
+  "mean_confidence_correct": 0.9942,
+  "mean_confidence_errors": 0.8891,
+  "missing_ingredients_pct_correct": 5.19,
+  "missing_ingredients_pct_errors": 0.12,
+  "top_confusion_pairs": [
+    {
+      "true": 4,
+      "pred": 3,
+      "count": 347
+    },
+    {
+      "true": 3,
+      "pred": 4,
+      "count": 195
+    },
+    {
+      "true": 3,
+      "pred": 1,
+      "count": 89
+    },
+    {
+      "true": 1,
+      "pred": 3,
+      "count": 72
+    },
+    {
+      "true": 4,
+      "pred": 1,
+      "count": 69
+    },
+    {
+      "true": 1,
+      "pred": 4,
+      "count": 24
+    },
+    {
+      "true": 4,
+      "pred": 2,
+      "count": 10
+    },
+    {
+      "true": 2,
+      "pred": 3,
+      "count": 9
+    }
+  ]
+}
