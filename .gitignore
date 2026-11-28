@@ -1,0 +1,15 @@
+# Large raw and processed binary dataset artifacts (regenerate via run_stage1.py - run_stage4_features.py)
+data/raw/
+data/processed/*.parquet
+data/processed/*.npy
+data/processed/*.joblib
+
+# Python & Jupyter caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Training scratch logs
+catboost_info/
+*.log
