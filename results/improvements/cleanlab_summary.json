@@ -1,0 +1,12 @@
+{
+  "original_train_size": 70000,
+  "issues_flagged": 1803,
+  "pct_flagged": 2.576,
+  "cleaned_train_size": 68197,
+  "class_breakdown_flagged": {
+    "nova_1_flagged": 255,
+    "nova_2_flagged": 162,
+    "nova_3_flagged": 679,
+    "nova_4_flagged": 707
+  }
+}
