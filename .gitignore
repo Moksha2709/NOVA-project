@@ -13,3 +13,7 @@ __pycache__/
 # Training scratch logs
 catboost_info/
 *.log
+
+# Tutorial / course materials (do not commit to repo)
+ML tutorial 2 - Preprocessing and MLE-20261129.zip
+tutorial_tmp/
