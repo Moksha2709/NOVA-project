@@ -504,3 +504,39 @@ def optimize_class_multipliers(
 
 def apply_class_multipliers(proba: np.ndarray, weights: np.ndarray) -> np.ndarray:
     return (proba * weights[None, :]).argmax(axis=1) + 1
+
+
+# --- category/country tag bag for the text branch (used by run_v2_200k.py --text-tags and the demo app) ---
+
+def _tag_tokens(row_cats: Any, row_ctry: Any) -> list[str]:
+    toks: list[str] = []
+    if isinstance(row_cats, (list, np.ndarray)):
+        toks.extend(f"cat={t}" for t in row_cats if t not in EXCLUDED_CATEGORIES)
+    if isinstance(row_ctry, (list, np.ndarray)):
+        toks.extend(f"ctry={t}" for t in row_ctry)
+    return toks
+
+
+def _identity(x: list[str]) -> list[str]:
+    return x
+
+
+class TextPlusTagsBuilder:
+    """Ingredient word+char TF-IDF (SparseTextFeatureBuilder) + an L2-normalised bag of ALL
+    OFF category & country tags. Fitted on training rows only."""
+
+    def __init__(self, **b_kw: Any) -> None:
+        self.text = SparseTextFeatureBuilder(**b_kw)
+        self.tags = TfidfVectorizer(analyzer=_identity, min_df=5, max_features=20_000, sublinear_tf=True, dtype=np.float32)
+
+    @staticmethod
+    def _docs(df: pd.DataFrame) -> list[list[str]]:
+        return [_tag_tokens(c, k) for c, k in zip(df["categories_tags"], df["countries_tags"])]
+
+    def fit(self, df: pd.DataFrame) -> "TextPlusTagsBuilder":
+        self.text.fit(df)
+        self.tags.fit(self._docs(df))
+        return self
+
+    def transform(self, df: pd.DataFrame) -> sparse.csr_matrix:
+        return sparse.hstack([self.text.transform(df), self.tags.transform(self._docs(df))], format="csr", dtype=np.float32)

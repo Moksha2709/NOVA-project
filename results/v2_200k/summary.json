@@ -1,0 +1,25 @@
+{
+  "train_rows": 200000,
+  "val_rows": 10000,
+  "test_rows": 20000,
+  "config_source": "results\\v2_experiments\\hyperparameters_bench.json",
+  "blend_weights": {
+    "text": 0.2,
+    "lgbm": 0.2,
+    "xgb": 0.2,
+    "cb": 0.2,
+    "mlp": 0.2
+  },
+  "class_multipliers_cv_mean": [
+    1.0152,
+    0.8425,
+    1.3303,
+    1.0
+  ],
+  "selected_by_validation": "Text-Informed LightGBM",
+  "selected_val_macro_f1": 0.94942,
+  "selected_test_macro_f1": 0.94145,
+  "selected_test_accuracy": 0.96245,
+  "reference_70k_val_selected_test_macro_f1": 0.93266,
+  "total_runtime_sec": 1192.6
+}

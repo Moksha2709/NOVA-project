@@ -1,0 +1,7 @@
+{
+  "model": "S5 Text-Informed LightGBM (200k, packaging_plus_category + text tags)",
+  "train_rows": 200000,
+  "seed": 2026,
+  "test_macro_f1_app_path": 0.9691,
+  "agreement_with_recorded_S5_predictions": 1.0
+}

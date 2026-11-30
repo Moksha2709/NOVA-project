@@ -2,6 +2,34 @@
 
 All notable changes and optimization milestones for this project are documented in this file.
 
+## [V3.0.0] - 2026-11-30 — 200k scale-up, category/country regime, consistent deliverables
+
+### Added
+- `run_v2_200k.py`: hybrid pipeline on a 200k group-preserving training sample (same val_bench/test_bench as before),
+  config fixed to the validation-selected V2 settings; `--feature-mode`, `--text-tags`, `--reuse-text-ckpt`; checkpointed text branch;
+  real inference times for blends; leakage assertions at start-up.
+- Results: S3 packaging-only 200k (test macro F1 0.9415), S4 + category/country (0.9677), S5 + category tags in text model
+  (**0.9690, final, validation-selected 5-model blend**).
+- `build_all_results.py` -> `results/ALL_MODELS_RESULTS.csv/.md`: one table, 42 models, every required metric.
+- `run_final_bootstrap.py` -> paired group bootstrap (B=1000): 70k->200k +0.0096 [+0.0057, +0.0133]; +category +0.0263
+  [+0.0220, +0.0308]; S5 vs S4 not significant.
+- `run_final_robustness.py` (subgroups for final models), `make_final_plots.py` (figures 22-24),
+  `results/final_model_metadata.json`, 2 new tests (result completeness, 200k sample disjointness).
+
+### Changed
+- `Final_Report.pdf` regenerated from saved results only (previous version still showed 0.9013 as best and omitted V2);
+  sections follow the problem statement's checklist; DT depth/pruning justification, PCA on the correct 278 features,
+  per-class tables and confusion matrices for every model, verified error-analysis examples, expanded limitations.
+- README rewritten: correct numbers (previous per-class table and train times did not match the CSVs), full run order,
+  environment; `requirements.txt` adds torch, cleanlab, optuna, pillow.
+- Model selection is strictly by validation: the previous "+ThresholdAdj" headline (chosen by test score) is no longer used.
+- Notebooks rebuilt as executed results walkthroughs (previously empty stubs).
+
+### Fixed
+- 6 failing tests (stale attribute/argument names, wrong expectations); `FINAL_VERIFICATION.md` now generated from a real
+  pytest run (27 passed). Previously it claimed 21/21 while 6 tests failed.
+- Subgroup macro F1 for products without ingredients now averages only the classes present (was artificially ~0.5).
+
 ## [V2.0.0] - 2026-11-30 — Comprehensive Audit & Hybrid Architecture Optimization
 
 ### Added

@@ -1,5 +1,15 @@
 # Before vs After: V2 Hybrid Optimization Results
 
+> **⚠ CURRENT RESULTS (2026-11-30) — these supersede any older numbers further down this file.**
+> - **Final model:** hybrid 5-model blend, 200k training rows, packaging + category/country (S5): **test macro F1 0.9690**, accuracy 0.9740,
+>   per-class F1 NOVA1 0.960 / NOVA2 0.993 / NOVA3 0.938 / NOVA4 0.985. Selected on **validation** (0.9695). Single text-informed LightGBM ties (0.9691).
+> - **Packaging-only (no category/country), 200k:** text-informed LightGBM **0.9415**. 70k packaging-only hybrid: 0.9318.
+> - **Required benchmark (70k):** best soft-voting ensemble 0.9013; XGBoost 0.9036; RF 0.8931; DT 0.8677; PCA+LR 0.8694 vs LR 0.8716; baseline 0.1976.
+> - **Significant gains (paired group bootstrap):** 70k->200k +0.0096; +category/country +0.0263. Text-tags (S5 vs S4) not significant.
+> - The old "Blend + ThresholdAdj 0.9331" headline was chosen by test score and is no longer used; class multipliers did not help on validation.
+> - Full table: `results/ALL_MODELS_RESULTS.csv`; report: `Final_Report.pdf`.
+
+
 ## Overview
 
 | Metric | Baseline (Best Pre-V2) | Best V2 Model | Improvement |

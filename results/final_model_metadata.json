@@ -1,0 +1,78 @@
+{
+  "final_model": {
+    "name": "Hybrid 5-Model Blend (text LinearSVC + text-informed LightGBM/XGBoost/CatBoost/MLP)",
+    "stage": "S5: 200k train, packaging + categories/countries/OFF additive tags, category/country tag bag in text branch",
+    "feature_regime": "packaging_plus_category+text_tags",
+    "train_rows": 200000,
+    "val_set": "val_bench (10,000)",
+    "test_set": "test_bench (20,000)",
+    "selection_rule": "highest validation macro F1 within the stage; test set never used for any choice",
+    "test_metrics": {
+      "val_macro_f1": 0.96954,
+      "macro_f1": 0.96895,
+      "accuracy": 0.97405,
+      "weighted_f1": 0.97397,
+      "roc_auc_ovr_macro": 0.99739,
+      "f1_nova_1": 0.96041,
+      "f1_nova_2": 0.99297,
+      "f1_nova_3": 0.93783,
+      "f1_nova_4": 0.98459,
+      "train_time_sec": 410.8571,
+      "inference_time_sec": 5.189
+    },
+    "equivalent_simpler_alternative": {
+      "name": "Text-Informed LightGBM (S5)",
+      "test_metrics": {
+        "val_macro_f1": 0.96938,
+        "macro_f1": 0.9691,
+        "accuracy": 0.9744,
+        "weighted_f1": 0.97433,
+        "roc_auc_ovr_macro": 0.99783,
+        "f1_nova_1": 0.95944,
+        "f1_nova_2": 0.99253,
+        "f1_nova_3": 0.93956,
+        "f1_nova_4": 0.98486,
+        "train_time_sec": 26.44252,
+        "inference_time_sec": 0.26968
+      },
+      "note": "val 0.0001 below the blend, test identical within bootstrap noise, ~20x faster inference"
+    },
+    "results_dir": "results/v2_200k_packaging_plus_category_texttags",
+    "reproduce": "python run_v2_200k.py --feature-mode packaging_plus_category --text-tags"
+  },
+  "packaging_only_headline": {
+    "name": "Text-Informed LightGBM (S3: 200k, raw_text_packaging, no category/country)",
+    "test_metrics": {
+      "val_macro_f1": 0.94942,
+      "macro_f1": 0.94145,
+      "accuracy": 0.96245,
+      "weighted_f1": 0.96226,
+      "roc_auc_ovr_macro": 0.9947,
+      "f1_nova_1": 0.92369,
+      "f1_nova_2": 0.94295,
+      "f1_nova_3": 0.91604,
+      "f1_nova_4": 0.98314,
+      "train_time_sec": 24.65291,
+      "inference_time_sec": 0.25607
+    },
+    "reproduce": "python run_v2_200k.py"
+  },
+  "required_benchmark_best": {
+    "name": "Ensemble (Soft-Voting) (S1, 70k, raw_text_packaging)",
+    "test_metrics": {
+      "val_macro_f1": 0.90922,
+      "macro_f1": 0.90125,
+      "accuracy": 0.9307,
+      "weighted_f1": 0.93111,
+      "roc_auc_ovr_macro": 0.98803,
+      "f1_nova_1": 0.8698,
+      "f1_nova_2": 0.92086,
+      "f1_nova_3": 0.8496,
+      "f1_nova_4": 0.96475,
+      "train_time_sec": 103.72403,
+      "inference_time_sec": 1.46199
+    }
+  },
+  "random_seed": 2026,
+  "note": "Saved .joblib files in results/best_model/ are from the S1 required benchmark (70k); S3-S5 store predictions/probabilities (test_predictions_and_probas.npz) rather than fitted models."
+}

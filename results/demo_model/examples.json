@@ -1,0 +1,258 @@
+[
+ {
+  "product_name": "Fusilli",
+  "ingredients_text": "durum wholewheat semolina, water",
+  "categories_tags": [
+   "en:plant-based-foods-and-beverages",
+   "en:plant-based-foods",
+   "en:cereals-and-potatoes",
+   "en:cereals-and-their-products",
+   "en:pastas-and-dumplings",
+   "en:pastas",
+   "en:cereal-pastas",
+   "en:durum-wheat-pasta",
+   "en:dry-pastas",
+   "en:fusilli"
+  ],
+  "countries_tags": [
+   "en:united-kingdom"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 1,
+  "nutrition": {
+   "energy_kcal_100g": 170.0,
+   "fat_100g": 1.3,
+   "saturated_fat_100g": 0.2,
+   "carbohydrates_100g": 31.6,
+   "sugars_100g": 1.6,
+   "fiber_100g": 4.1,
+   "proteins_100g": 6.0,
+   "salt_100g": 0.0,
+   "sodium_100g": 0.0
+  }
+ },
+ {
+  "product_name": "Whole Milk",
+  "ingredients_text": "MILK WITH VITAMIN A PALMITATE AND VITAMIN D3 ADDED.",
+  "categories_tags": [
+   "en:undefined"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 1,
+  "nutrition": {
+   "energy_kcal_100g": 27.1,
+   "fat_100g": 1.39,
+   "saturated_fat_100g": 0.867,
+   "carbohydrates_100g": 2.26,
+   "sugars_100g": 2.08,
+   "fiber_100g": 0.0,
+   "proteins_100g": 1.39,
+   "salt_100g": 0.0,
+   "sodium_100g": 0.0
+  }
+ },
+ {
+  "product_name": "Peanut pro",
+  "ingredients_text": "Peanuts*+, cashews*+, almonds*+, flax seeds*+, brazil nuts*+, hazelnuts*+, sunflower seeds*+, celtic sea salt",
+  "categories_tags": [
+   "en:plant-based-foods-and-beverages",
+   "en:plant-based-foods",
+   "en:fats",
+   "en:vegetable-fats"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 2,
+  "nutrition": {
+   "energy_kcal_100g": 579.0,
+   "fat_100g": 52.63,
+   "saturated_fat_100g": 5.26,
+   "carbohydrates_100g": 21.05,
+   "sugars_100g": 5.26,
+   "fiber_100g": 10.5,
+   "proteins_100g": 21.05,
+   "salt_100g": 0.25,
+   "sodium_100g": 0.1
+  }
+ },
+ {
+  "product_name": "100% pure clover honey",
+  "ingredients_text": "Pure honey",
+  "categories_tags": [
+   "en:breakfasts",
+   "en:spreads",
+   "en:sweet-spreads",
+   "en:bee-products",
+   "en:farming-products",
+   "en:sweeteners",
+   "en:honeys"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 2,
+  "nutrition": {
+   "energy_kcal_100g": 286.0,
+   "fat_100g": 0.0,
+   "saturated_fat_100g": null,
+   "carbohydrates_100g": 80.95,
+   "sugars_100g": 76.19,
+   "fiber_100g": null,
+   "proteins_100g": 0.0,
+   "salt_100g": 0.0,
+   "sodium_100g": 0.0
+  }
+ },
+ {
+  "product_name": "Garlic Stuffed Olives",
+  "ingredients_text": "OLIVES, WATER, GARLIC, SALT, LACTIC ACID, CITRIC ACID",
+  "categories_tags": [
+   "en:undefined"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [
+   "en:e270",
+   "en:e330"
+  ],
+  "lang": "en",
+  "true_nova": 3,
+  "nutrition": {
+   "energy_kcal_100g": 892.0,
+   "fat_100g": 76.5,
+   "saturated_fat_100g": 51.0,
+   "carbohydrates_100g": 51.0,
+   "sugars_100g": 0.0,
+   "fiber_100g": 51.0,
+   "proteins_100g": 0.0,
+   "salt_100g": 0.031,
+   "sodium_100g": 0.012
+  }
+ },
+ {
+  "product_name": "Popcorn Farmers Paprika",
+  "ingredients_text": "Corn* 65%, coconut oil* 16%, cane sugar*, BBQ powder* (corn flour*, salt, paprika*, onion*, garlic*, ginger*, yeast extract, smoked salt, white pepper*, cumin*, sunflower oil*, cayenne pepper*) paprika* 3,5%, sea salt 1,3%. *Organic origin",
+  "categories_tags": [
+   "en:snacks",
+   "en:salty-snacks",
+   "en:popcorn",
+   "en:salted-popcorn"
+  ],
+  "countries_tags": [
+   "en:belgium"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 3,
+  "nutrition": {
+   "energy_kcal_100g": 456.0,
+   "fat_100g": 20.0,
+   "saturated_fat_100g": 16.0,
+   "carbohydrates_100g": 54.0,
+   "sugars_100g": 11.0,
+   "fiber_100g": 11.0,
+   "proteins_100g": 8.7,
+   "salt_100g": 2.3,
+   "sodium_100g": 0.92
+  }
+ },
+ {
+  "product_name": "Honey Ham",
+  "ingredients_text": "WATER, HONEY, SALT, DEXTROSE, MODIFIED CORN STARCH, POTASSIUM LACTATE, SODIUM PHOSPHATE, SODIUM DIACETATE, SODIUM ERYTHORBATE, SODIUM NITRITE.",
+  "categories_tags": [
+   "en:undefined"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [
+   "en:e250",
+   "en:e262",
+   "en:e262ii",
+   "en:e316",
+   "en:e326"
+  ],
+  "lang": "en",
+  "true_nova": 4,
+  "nutrition": {
+   "energy_kcal_100g": 421.0,
+   "fat_100g": 12.7,
+   "saturated_fat_100g": 0.0,
+   "carbohydrates_100g": 25.5,
+   "sugars_100g": 12.7,
+   "fiber_100g": 0.0,
+   "proteins_100g": 51.0,
+   "salt_100g": 0.011,
+   "sodium_100g": 0.004
+  }
+ },
+ {
+  "product_name": "Hot Sauce",
+  "ingredients_text": "Distilled vinegar, ghost peppers, carrots, lemon juice, sea salt, onion powder, papaya, salt, citric acid, passion fruit, xanthan gum, garlic powder, sodium benzoate (to preserve freshness).",
+  "categories_tags": [
+   "en:condiments",
+   "en:sauces",
+   "en:groceries"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [
+   "en:e211",
+   "en:e330",
+   "en:e415"
+  ],
+  "lang": "en",
+  "true_nova": 4,
+  "nutrition": {
+   "energy_kcal_100g": 0.0,
+   "fat_100g": 0.0,
+   "saturated_fat_100g": 0.0,
+   "carbohydrates_100g": 0.0,
+   "sugars_100g": 0.0,
+   "fiber_100g": null,
+   "proteins_100g": 0.0,
+   "salt_100g": 5.5,
+   "sodium_100g": 2.2
+  }
+ },
+ {
+  "product_name": "Sunflower seed oil",
+  "ingredients_text": "",
+  "categories_tags": [
+   "en:plant-based-foods-and-beverages",
+   "en:plant-based-foods",
+   "en:fats",
+   "en:vegetable-fats",
+   "en:vegetable-oils"
+  ],
+  "countries_tags": [
+   "en:united-states"
+  ],
+  "additives_tags": [],
+  "lang": "en",
+  "true_nova": 2,
+  "nutrition": {
+   "energy_kcal_100g": 81.0,
+   "fat_100g": 91.0,
+   "saturated_fat_100g": 10.0,
+   "carbohydrates_100g": 0.0,
+   "sugars_100g": 0.0,
+   "fiber_100g": 0.0,
+   "proteins_100g": 0.0,
+   "salt_100g": 0.0,
+   "sodium_100g": 0.0
+  }
+ }
+]

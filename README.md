@@ -1,112 +1,165 @@
-# How Processed Is This Food? — NOVA Group Prediction (Audited & Optimized)
+# How Processed Is This Food? — NOVA Group Prediction
 
-Multi-class machine learning system to predict the **NOVA food processing group (1–4)** of packaged food products from packaging information using the Open Food Facts database. Following a comprehensive scientific audit and V2 Hybrid pipeline optimization, this project delivers state-of-the-art, fully defensible performance with zero data leakage.
+Predict a packaged food's **NOVA processing group (1–4)** from the information on its package, and measure how much of
+"ultra-processed" each kind of information recovers.
 
-- **Assignment Topic:** Topic 1 — Prediction of NOVA Group from Packaging Information
-- **Dataset Source:** Open Food Facts Database (`food.parquet`, 4.81M raw products, 1.12M valid NOVA labels, 1.08M clean products)
-- **Primary Optimization Metric:** **Macro-averaged F1 on untouched Test Set**
-- **Best Audited Benchmark Model:** **Hybrid 5-Model Blend + Threshold Multipliers**
-  - **Test Macro F1:** **`0.9331`** (vs Baseline `0.9036` — statistically verified $+0.0314$ gain, $p = 0.000$)
-  - **Test Accuracy:** **`95.56%`** (vs Baseline `93.40%`)
-  - **Severe Classification Error Rate (SCER $|\text{true}-\text{pred}|\ge 2$):** **`1.61%`**
-  - **Expected Calibration Error (ECE):** **`0.0023`**
-  - **High-Confidence Abstention ($\text{conf} \ge 0.90$):** **`98.34% Accuracy`** at $87.5\%$ product coverage
+- **Dataset:** Open Food Facts product database (Hugging Face `openfoodfacts/product-database`, `food.parquet`),
+  downloaded 2026-11-28, 7.72 GB, 4,807,583 products × 111 columns, **licence: ODbL** (database) / DbCL (contents).
+  1,120,043 products carry a valid NOVA 1–4 label → 1,077,249 after cleaning.
+- **Ranking metric:** macro-averaged F1 on the untouched test set (`test_bench`, 20,000 products, group-disjoint from training).
+- **Selection rule:** every choice (features, hyperparameters, blend weights, final model) is made on the validation set
+  (`val_bench`, 10,000); the test set is only reported.
+- **Report:** [`Final_Report.pdf`](Final_Report.pdf) · **All results:** [`results/ALL_MODELS_RESULTS.csv`](results/ALL_MODELS_RESULTS.csv)
 
----
+**Team**
 
-## Benchmark Results (`raw_text_packaging`, 20,000 Untouched Test Products)
+| Name | Roll number |
+|---|---|
+| G V N Mokshagna | BT2024234 |
+| Vivek | BT2024039 |
+| Siddhartha Reddy | BT2024049 |
+| Harsha | BT2024148 |
+| Varshith | IMT2024044 |
 
-All models evaluated on the group-disjoint, leak-free benchmark test partition (`test_bench.parquet`):
+## Headline results (test_bench, 20,000 products)
 
-| Rank | Model | Val Macro F1 | Test Macro F1 | Test Accuracy | Test Weighted F1 | Test ECE | Test SCER | Train Time |
-|:----:|:------|:------------:|:-------------:|:-------------:|:----------------:|:--------:|:---------:|:----------:|
-| **1** | **Hybrid 5-Model Blend + Threshold Multipliers** | 0.9358 | **0.9331** | **0.9556** | **0.9555** | **0.0023** | **0.0161** | ~240s |
-| **2** | **Text-Informed XGBoost** | 0.9360 | **0.9329** | **0.9551** | **0.9549** | 0.0187 | 0.0167 | 15.2s |
-| **3** | **Hybrid 5-Model Blend (Text+LGBM+XGB+CB+MLP)** | **0.9377** | **0.9327** | **0.9553** | **0.9550** | **0.0023** | 0.0164 | ~240s |
-| 4 | Text-Informed LightGBM | **0.9377** | 0.9318 | 0.9548 | 0.9546 | 0.0321 | 0.0166 | 13.8s |
-| 5 | Text-Informed CatBoost | 0.9348 | 0.9312 | 0.9541 | 0.9538 | 0.0028 | 0.0171 | 38.4s |
-| 6 | Hierarchical 2-Stage LightGBM | 0.9352 | 0.9309 | 0.9540 | 0.9538 | 0.0308 | 0.0171 | 22.1s |
-| 7 | Text-Informed PyTorch MLP | 0.9335 | 0.9306 | 0.9536 | 0.9534 | **0.0020** | 0.0167 | 45.0s |
-| 8 | Simple Hybrid Soft-Voting (Text + Struct LGBM) | 0.9273 | 0.9243 | 0.9488 | 0.9487 | 0.0211 | 0.0178 | 12.5s |
-| 9 | Branch B: Enhanced Structured LightGBM | 0.9091 | 0.9085 | 0.9338 | 0.9340 | 0.0382 | 0.0205 | 10.4s |
-| 10 | Branch A: Word+Char Calibrated LinearSVC | 0.9110 | 0.9053 | 0.9440 | 0.9436 | 0.0275 | 0.0189 | 2.1s |
-| — | *Previous Best Baseline (XGBoost/Stacked)* | 0.9092 | 0.9036 | 0.9340 | 0.9315 | ~0.0400 | ~0.0350 | 38.2s |
+| | Train rows | Test macro F1 | Accuracy | Weighted F1 | ROC-AUC (OvR) |
+|---|---:|---:|---:|---:|---:|
+| Majority-class baseline | 70k | 0.1976 | 0.6536 | 0.5167 | 0.5000 |
+| Best required benchmark model (soft-voting ensemble) | 70k | 0.9013 | 0.9307 | 0.9311 | 0.9880 |
+| Packaging-only hybrid (text-informed LightGBM) | 200k | 0.9415 | 0.9625 | 0.9623 | 0.9947 |
+| **Final: hybrid 5-model blend, + category & country** | **200k** | **0.9690** | **0.9740** | **0.9740** | **0.9974** |
 
----
+Final model per class (test): NOVA 1 F1 0.960 · NOVA 2 0.993 · NOVA 3 0.938 · NOVA 4 0.985.
+95% paired group-bootstrap CI of the final test macro F1: 0.9659–0.9723 (`results/final_bootstrap_ci.csv`).
 
-## Per-Class Breakdown (Best Model: Hybrid 5-Model Blend)
+**What moved the score (all significant, paired group bootstrap, B=1000):**
+hybrid text + structured architecture +0.031 · 70k → 200k training rows +0.0096 (CI +0.0057…+0.0133) ·
+adding categories & countries +0.0263 (CI +0.0220…+0.0308). Putting all category tags into the text model (+0.0012) and
+blending vs a single text-informed LightGBM (±0.0001) are **not** significant — the single LightGBM (test 0.9691) is an
+equally valid, 20× faster final model.
 
-| NOVA Group | Processing Level | Precision | Recall | F1-Score | ROC-AUC | Test Support |
-|:----------:|:-----------------|:---------:|:------:|:--------:|:-------:|:------------:|
-| **NOVA 1** | Unprocessed or minimally processed | 0.9388 | 0.9302 | **0.9345** | 0.9934 | 2,150 |
-| **NOVA 2** | Processed culinary ingredients | 0.8876 | 0.8718 | **0.8796** | 0.9926 | 1,147 |
-| **NOVA 3** | Processed foods | 0.9324 | 0.9242 | **0.9283** | 0.9912 | 3,634 |
-| **NOVA 4** | Ultra-processed foods | 0.9785 | 0.9823 | **0.9804** | 0.9959 | 13,069 |
+Two headline numbers are reported on purpose: Open Food Facts derives NOVA 1/2 partly from categories, so
+**0.9415 (packaging-only)** is the best estimate of what the printed package alone supports, and **0.9690 (+category/country)**
+is the ranking number (categories/countries are allowed inputs in the problem statement).
 
----
+### Required benchmark (S1, 70k training rows, `raw_text_packaging` features)
 
-## Key Methodological Innovations
+| Model | Val F1 | Test F1 | Accuracy | Weighted F1 | ROC-AUC | Train s | Infer s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| XGBoost | 0.9067 | 0.9036 | 0.9312 | 0.9315 | 0.9887 | 38.2 | 0.112 |
+| Soft-voting ensemble (val-selected) | 0.9092 | 0.9013 | 0.9307 | 0.9311 | 0.9880 | 103.7 | 1.462 |
+| LightGBM | 0.9071 | 0.8994 | 0.9292 | 0.9299 | 0.9881 | 33.8 | 1.103 |
+| Random Forest (tuned) | 0.9005 | 0.8931 | 0.9236 | 0.9238 | 0.9849 | 4.8 | 0.223 |
+| CatBoost | 0.8986 | 0.8928 | 0.9228 | 0.9230 | 0.9860 | 26.9 | 0.025 |
+| Gradient Boosting (sklearn) | 0.8865 | 0.8810 | 0.9154 | 0.9155 | 0.9839 | 84.7 | 0.458 |
+| Logistic Regression (no PCA) | 0.8888 | 0.8716 | 0.9097 | 0.9106 | 0.9818 | 3.7 | 0.021 |
+| PCA (95% variance) + Logistic Regression | 0.8884 | 0.8694 | 0.9082 | 0.9092 | 0.9806 | 4.0 | 0.035 |
+| Decision Tree (tuned: depth 12, ccp_alpha 1e-4) | 0.8765 | 0.8677 | 0.9052 | 0.9062 | 0.9720 | 1.8 | 0.005 |
+| AdaBoost | 0.8746 | 0.8591 | 0.8958 | 0.8963 | 0.9669 | 63.1 | 0.560 |
+| Majority baseline | 0.1976 | 0.1976 | 0.6536 | 0.5167 | 0.5000 | 0.0 | 0.000 |
 
-1. **Dual-Branch Hybrid Architecture**:
-   - **Branch A (Text)**: 100,000 sparse TF-IDF n-grams (50k word [1,2] + 50k char_wb [3,5]) capturing raw ingredient tokens, hyphenated additive codes, and non-Latin packaging text.
-   - **Branch B (Structured)**: 55 engineered features capturing ingredient diversity, ordering cues, text length statistics, SVD semantic text embeddings (48 dims), and `native_nan_all_flags` missingness representation (+0.0073 MF1 over median imputation).
-2. **Leak-Free Cross-Validated Stacking**:
-   - Text predictions are passed to tree models and MLP strictly as Out-Of-Fold (OOF) cross-validated probability features generated within 5-fold StratifiedGroupKFold splits — completely eliminating target leakage.
-3. **Rigid Leakage Firewalls**:
-   - Strictly banned all Open Food Facts internal database parser flags (`additives_n`, `nutriscore_grade`, `ecoscore_grade`, `with_sweeteners`, `known_ingredients_ratio`) from `raw_text_packaging`.
-4. **Group-Disjoint Stratified Partitioning**:
-   - Zero barcode overlap, zero `split_group_id` overlap, and zero ingredient skeleton overlap across Train, Validation, and Test partitions.
-5. **Statistical Significance Testing**:
-   - Paired group-block bootstrap ($B=1000$) proves hybrid superiority over baseline by $+0.03141$ Macro F1 ($p = 0.000$, 95% CI $[+0.02494, +0.03867]$).
+Per-class precision/recall/F1/ROC-AUC, balanced accuracy, MCC, QWK, Brier, ECE and the severe-error rate for **every**
+model (42 rows, stages S1–S5) are in `results/ALL_MODELS_RESULTS.csv` (readable copy: `results/ALL_MODELS_RESULTS.md`).
+Confusion matrices (counts) for every model: `results/confusion_matrices/` (S1), `results/v2_experiments/confusion_matrices/`
+(S2), `results/v2_200k*/confusion_matrices/` (S3–S5); all in one figure: `results/plots/23_all_confusion_matrices.png`.
 
----
+### Stages
 
-## Project Structure & Key Deliverables
+| Stage | Training rows | Features | Script | Results folder |
+|---|---:|---|---|---|
+| S1 required benchmark | 70,000 | raw_text_packaging (278 structured features) | `run_stage5_to_7_benchmark.py` | `results/` |
+| S2 hybrid | 70,000 | TF-IDF text model + structured + out-of-fold stacking | `run_v2_experiments.py` | `results/v2_experiments/` |
+| S3 hybrid | 200,000 | as S2 | `run_v2_200k.py` | `results/v2_200k/` |
+| S4 hybrid | 200,000 | S3 + categories, countries, OFF additive tags | `run_v2_200k.py --feature-mode packaging_plus_category` | `results/v2_200k_packaging_plus_category/` |
+| S5 hybrid (final) | 200,000 | S4 + all category/country tags in the text model | `run_v2_200k.py --feature-mode packaging_plus_category --text-tags` | `results/v2_200k_packaging_plus_category_texttags/` |
+
+## Demo app (live prediction)
+
+```bash
+python train_demo_model.py     # once, ~5 min: trains + saves the final S5 LightGBM to results/demo_model/
+python make_demo_examples.py   # once: picks real test-set products as one-click examples
+streamlit run app.py           # opens http://localhost:8501
+```
+
+Enter a product's name, ingredient list, categories, countries and (optionally) nutrition, or load a real test-set
+example. The app shows the predicted NOVA group, the probability of each group, the ingredient-text model's own opinion,
+and the 10 factors that drove this prediction (per-product SHAP values). A **Batch** tab predicts a whole CSV.
+
+The app uses the final text-informed LightGBM (test macro F1 0.9691, statistically tied with the blend and ~20× faster).
+`train_demo_model.py` verifies the saved model through the app's own input path: on the 20,000 test products it gives
+macro F1 0.9691 and 100% identical predictions to the evaluated model (`tests/test_predict.py` re-checks this).
+Limitation: additives are inferred only from explicit E-numbers in the ingredient text (OFF also recognises additive names).
+
+## Environment
+
+- Python **3.14** (tested on 3.14.4, Windows 11, CPU only; i7-14650HX, 16 GB+ RAM recommended for the 200k runs).
+- `pip install -r requirements.txt`
+- Tested versions: numpy 2.4.4, pandas 3.0.6, scikit-learn 1.9.1, lightgbm 4.7.0, xgboost 3.4.1, catboost 1.2.10,
+  torch 2.13.0 (CPU), shap 0.54.1, cleanlab 2.9.0, optuna 5.1.0.
+- Seed: 2026 everywhere.
+
+## Run order
+
+Place the downloaded `food.parquet` in `data/raw/`. Run all commands from the repository root.
+
+```bash
+# 1. Data
+python run_stage1.py                  # inspect raw OFF parquet, keep valid NOVA 1-4 rows
+python run_stage2_eda.py              # EDA tables + figures 01-07
+python run_stage3_preprocessing.py    # cleaning, dedup, grouped 70/10/20 split, benchmark samples
+python run_stage4_features.py         # feature regimes (raw_text / strict / +category / extended)
+
+# 2. Required benchmark (S1): DT, RF, PCA+LR vs LR, AdaBoost, GB, XGBoost, LightGBM, CatBoost, baseline
+python run_stage5_to_7_benchmark.py   # tuning (3-fold group CV), test metrics, confusion matrices
+python run_stage8_extra_analysis.py   # modality recovery/ablation, SHAP, 2D projections, robustness
+
+# 3. Hybrid models
+python run_v2_experiments.py          # S2: 70k hybrid; selects text model, missing-value strategy (val only)
+python run_v2_extra_analyses.py       # S2 extras: abstention, missingness stress test, 70k bootstrap
+python run_v2_200k.py                                                     # S3  (~20 min)
+python run_v2_200k.py --feature-mode packaging_plus_category \
+       --reuse-text-ckpt results/v2_200k/ckpt_text_branch.npz             # S4  (~5 min)
+python run_v2_200k.py --feature-mode packaging_plus_category --text-tags  # S5  (~20 min, final)
+
+# 4. Consolidation, statistics, figures, report
+python build_all_results.py           # results/ALL_MODELS_RESULTS.csv / .md
+python run_final_bootstrap.py         # results/final_bootstrap_ci.csv
+python run_final_robustness.py        # results/final_robustness_subgroups.csv
+python make_final_plots.py            # figures 22-24
+python run_stage9_report.py           # Final_Report.pdf
+python build_notebooks.py             # notebooks/ (results walkthroughs, executed)
+
+# 5. Tests (leakage, split disjointness, metric correctness, result completeness)
+python -m pytest tests/
+```
+
+Exploratory scripts kept for transparency (not needed to reproduce the report): `run_stage5b_fast.py`,
+`run_stage5b_improvements.py`, `run_lgbm_optuna_fast.py`, `run_mlp_lgbm.py`, `run_phase1_audit.py`, `run_v2_fullscale.py`
+(full 754k hybrid; an earlier run did not complete and left no outputs), `run_verification.py`.
+
+## Repository layout
 
 ```text
-c:\mlproject\
-├── data/
-│   ├── raw/food.parquet                 # Original downloaded OFF dataset (4.81M rows, 7.19 GB)
-│   └── processed/                       # Group-disjoint train/val/test splits & feature parquets
-│       ├── train_bench.parquet          # 70,000 products
-│       ├── val_bench.parquet            # 10,000 products
-│       └── test_bench.parquet           # 20,000 products
-├── src/
-│   ├── hybrid_pipeline.py               # SparseTextFeatureBuilder & EnhancedStructuredExtractor
-│   ├── evaluation.py                    # Evaluator with SCER, ECE, log-loss, and class metrics
-│   ├── feature_engineering.py           # Packaging feature extractors
-│   ├── models.py                        # Model wrappers & pipelines
-│   └── report_generator.py              # PDF academic report generator
-├── results/
-│   ├── FINAL_RESULTS.csv                # Complete metrics table for all 10 benchmark models
-│   ├── PER_CLASS_RESULTS.csv            # Per-class P/R/F1/ROC for all models
-│   ├── EXPERIMENT_LOG.csv               # Chronological log of all experiments
-│   ├── HYPERPARAMETERS.json             # Exact hyperparameters for all models
-│   ├── plots/                           # 21 high-resolution figures (PNG)
-│   └── v2_experiments/                  # V2 experimental data, bootstrap CIs, abstention tables
-├── BEFORE_VS_AFTER.md                   # Detailed audit & optimization comparison
-├── FINAL_VERIFICATION.md                # 21/21 automated test suite verification report
-├── CHANGELOG.md                         # Project changelog
-├── Final_Report.pdf                     # Academic project report (PDF)
-├── VIVA_GUIDE.md                        # Plain-English viva concept guide
-├── VIVA_QUESTIONS.md                    # 75+ defense questions with detailed answers
-├── CHEATSHEET.md                        # Quick-reference exam revision cheat sheet
-├── PROJECT_FLOW.md                      # Architecture diagram and code trace
-└── TWO_DAY_STUDY_PLAN.md                # 48-hour viva preparation schedule
+data/raw/food.parquet           original OFF download (not in git)
+data/processed/                 cleaned data, grouped splits (train/val/test _full and _bench), feature summaries
+src/data_loader.py              DuckDB loading + NOVA filtering
+src/eda.py                      exploratory analysis
+src/preprocessing.py            cleaning, deduplication, grouping, StratifiedGroupKFold split, group sampling
+src/feature_engineering.py      packaging feature extractor (all regimes), leakage-safe
+src/hybrid_pipeline.py          TF-IDF text builder, enhanced structured extractor, class-multiplier utilities
+src/models.py                   required benchmark: tuning, PCA analysis, evaluation
+src/evaluation.py               all metrics (incl. ECE, severe-error rate SCER)
+src/extra_analysis.py           ablation, SHAP, 2D projections, robustness
+src/report_generator.py         builds Final_Report.pdf from saved results
+results/                        metrics, confusion matrices, plots, bootstrap CIs, robustness tables
+tests/                          27 pytest tests (leakage, splits, metrics, result completeness)
 ```
 
----
+## Leakage safeguards
 
-## Reproduction & Verification
-
-To run the automated verification suite (verifying zero leakage, group disjointness, and pipeline integrity):
-
-```bash
-python run_verification.py
-```
-
-To run the Stage 9 Academic Report generator:
-
-```bash
-python run_stage9_report.py
-```
+- Group-disjoint splits (recipe hash / name+brand), verified by tests: 0 shared barcodes or groups between train, validation
+  and test, including the 200k training sample.
+- OFF-derived fields (nova_*, nutriscore_*, ecoscore_*, parser counts, sweetener flags) are removed before feature extraction.
+- All vectorisers, imputers, SVD and PCA are fitted on training rows only; stacked text probabilities for training rows are
+  5-fold group out-of-fold predictions.
