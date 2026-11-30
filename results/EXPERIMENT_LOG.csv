@@ -1,0 +1,27 @@
+phase,experiment,val_macro_f1,val_accuracy,val_roc_auc,test_macro_f1,test_accuracy,test_roc_auc,train_time_sec,notes
+Phase1.2_Missingness,median_5_flags,0.89345,0.9197,0.98575,,,,10.8,n_features=102
+Phase1.2_Missingness,median_all_flags,0.89674,0.9217,0.98586,,,,10.05,n_features=106
+Phase1.2_Missingness,native_nan_all_flags,0.90074,0.9238,0.98632,,,,11.85,n_features=106
+Phase4_SparseText,Text_Word50k_LogReg,0.88437,0.9242,0.98404,,,,1.33,vocab=50000
+Phase4_SparseText,Text_Char50k_LogReg,0.90051,0.9341,0.98717,,,,5.02,vocab=50000
+Phase4_SparseText,Text_Word50k_Char50k_LogReg_C1,0.89101,0.9292,0.98646,,,,4.46,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_LogReg_C2,0.90105,0.9358,0.98795,,,,5.02,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_LogReg_C4,0.87285,0.9153,0.98214,,,,3.19,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_LogReg_Balanced,0.87582,0.908,0.98525,,,,4.84,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_SGD_LogLoss,0.90795,0.9396,0.98842,,,,3.22,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_ComplementNB,0.77263,0.8343,0.94394,,,,0.12,vocab=100000
+Phase4_SparseText,Text_Word50k_Char50k_CalibratedLinearSVC,0.91102,0.9419,0.98895,,,,7.09,vocab=100000
+Phase4_Structured,BranchB_LightGBM,0.90906,0.9331,0.98904,0.90851,0.93385,0.98855,33.19,
+Phase5_HybridFusion,Hybrid_SoftVote_Text_LGBM,0.92729,0.9485,0.99128,0.92432,0.9488,0.99016,40.28,alpha_text=0.600
+Phase5_TextInformed,TextInformed_LGBM,0.93774,0.955,0.99312,0.93184,0.9548,0.99298,25.58,
+Phase5_TextInformed,TextInformed_XGB,0.93601,0.9542,0.99329,0.93292,0.9551,0.99312,33.98,
+Phase5_TextInformed,TextInformed_CatBoost,0.93724,0.9549,0.99321,0.93121,0.95405,0.99264,40.89,
+Phase5_TextInformed,TextInformed_MLP,0.93422,0.9529,0.99082,0.9306,0.9536,0.99069,23.91,
+Phase5_Cleanlab,TextInformed_LGBM_Cleanlab,0.93494,0.9536,0.98922,0.92788,0.9531,0.98946,18.69,removed=1206
+Phase5_Ensemble,Hybrid_5Model_Blend,0.93766,0.9551,0.99257,0.93266,0.95525,0.99207,131.45,"{""BranchA_Text"": 0.2, ""TextInformed_LGBM"": 0.2, ""TextInformed_XGB"": 0.2, ""TextInformed_CatBoost"": 0.2, ""TextInformed_MLP"": 0.2}"
+Phase6_ClassWeight,SqrtBalanced,0.9369,0.9545,0.99298,0.93167,0.95465,0.99274,37.92,
+Phase6_ClassWeight,FullBalanced,0.93619,0.9554,0.99275,0.93079,0.9538,0.9925,25.8,
+Phase6_Hierarchical,Hierarchical_2Stage_LGBM,0.93638,0.9543,0.99302,0.93093,0.954,0.99254,4193.07,
+Phase6_ThresholdAdj,Hybrid_5Model_ThresholdAdj,0.93578,0.9548,0.99257,0.93312,0.95565,0.99207,131.45,"mults=[1.005, 1.104, 1.239, 1.0]"
+Phase 9 / Extra,Paired Group-Block Bootstrap (B=1000): Hybrid Blend vs Baseline,,,,,,,,"{'model': 'Round-2 Baseline (Val-Selected Ensemble)', 'point_macro_f1': 0.90125, 'ci95_low': 0.89332, 'ci95_high': 0.90918, 'delta_vs_baseline': 0.0, 'delta_ci95_low': 0.0, 'delta_ci95_high': 0.0, 'p_value_vs_baseline': 1.0}"
+Phase 9 / Extra,Abstention (conf>=0.90): Accuracy at 87.5% coverage,,,,,0.9901,,,SCER drops to 0.64% at 87.48% coverage

@@ -1,0 +1,215 @@
+{
+  "dataset_source": "Open Food Facts Product Database (Hugging Face: openfoodfacts/product-database)",
+  "dataset_license": "Open Database License (ODbL)",
+  "raw_file_size_bytes": 7716177869,
+  "raw_file_mtime_utc": "2026-11-28T10:41:22.586305+00:00",
+  "raw_total_rows": 4807583,
+  "raw_valid_nova_rows": 1120043,
+  "raw_num_columns": 111,
+  "clean_total_rows": 1077249,
+  "contradictory_clones_removed": 3002,
+  "consistent_clones_removed": 39771,
+  "splits_full": {
+    "train": 754073,
+    "val": 107726,
+    "test": 215450
+  },
+  "splits_bench": {
+    "train": 70000,
+    "val": 10000,
+    "test": 20000
+  },
+  "nova_distribution_clean_full": {
+    "1": 115911,
+    "2": 61474,
+    "3": 195745,
+    "4": 704119
+  },
+  "nova_distribution_bench_train": {
+    "1": 7532,
+    "2": 3995,
+    "3": 12719,
+    "4": 45754
+  },
+  "nova_distribution_bench_val": {
+    "1": 1076,
+    "2": 571,
+    "3": 1817,
+    "4": 6536
+  },
+  "nova_distribution_bench_test": {
+    "1": 2152,
+    "2": 1141,
+    "3": 3634,
+    "4": 13073
+  },
+  "top_10_languages_clean": {
+    "en": 504525,
+    "fr": 301188,
+    "de": 90634,
+    "es": 56143,
+    "it": 29479,
+    "nl": 27977,
+    "pt": 9337,
+    "pl": 8306,
+    "nb": 7933,
+    "sv": 5198
+  },
+  "text_and_skeleton_audit": {
+    "rows_with_ingredients_text": 1024208,
+    "rows_with_non_latin_ingredients": 48879,
+    "rows_with_ingredients_but_empty_skeleton": 7998,
+    "rows_with_ingredients_but_skeleton_lt20": 71040,
+    "rows_containing_raw_e_numbers": 100142,
+    "bench_test_rows_sharing_exact_ingredients_with_train": 446,
+    "full_test_rows_sharing_exact_ingredients_with_train": 8115,
+    "top_shared_exact_ingredients_bench_sample": {
+      "honig": 8,
+      "contient des sulfites .": 6,
+      "honey": 6,
+      "eggs": 6,
+      "milk": 5,
+      "poulet": 5,
+      "black tea.": 5,
+      "miel": 4,
+      "bœuf": 4,
+      "contient des sulfites": 4,
+      "veau": 4,
+      "porc": 3,
+      "apples": 3,
+      "miel 100%": 3,
+      "sunflower seeds": 3
+    }
+  },
+  "nutrition_audit": {
+    "salt_sodium_inconsistent_gt_1g": 2848,
+    "macro_sum_gt_105g": 3566,
+    "zero_energy_kcal_rows": 21518,
+    "all_zero_macros_rows": 17158,
+    "outliers_sanitized_in_stage3": {
+      "fat_100g": 4078,
+      "saturated_fat_100g": 513,
+      "carbohydrates_100g": 9900,
+      "sugars_100g": 4796,
+      "fiber_100g": 292,
+      "proteins_100g": 901,
+      "salt_100g": 803,
+      "sodium_100g": 560,
+      "energy_kcal_100g_gt900_or_lt0": 10803,
+      "sugars_gt_carbs": 1515,
+      "sat_fat_gt_fat": 913
+    }
+  },
+  "missingness_summary_pct": {
+    "product_name": 1.61,
+    "generic_name": 86.86,
+    "ingredients_text": 4.74,
+    "brands": 18.33,
+    "quantity": 43.05,
+    "serving_size": 44.61,
+    "ingredients_tags": 4.94,
+    "additives_tags": 39.29,
+    "categories_tags": 10.88,
+    "countries_tags": 0.43,
+    "brands_tags": 18.34,
+    "labels_tags": 58.19,
+    "allergens_tags": 38.85,
+    "traces_tags": 81.78,
+    "packaging_tags": 77.7,
+    "energy_kcal_100g": 10.73,
+    "fat_100g": 10.72,
+    "saturated_fat_100g": 15.58,
+    "carbohydrates_100g": 10.84,
+    "sugars_100g": 12.99,
+    "fiber_100g": 32.41,
+    "proteins_100g": 10.8,
+    "salt_100g": 12.84,
+    "sodium_100g": 12.84,
+    "ingredients_n": 4.74,
+    "additives_n": 4.74
+  },
+  "missingness_by_nova_pct": {
+    "missing_ingredients_text": {
+      "1": 4.91,
+      "2": 70.98,
+      "3": 0.0,
+      "4": 0.0
+    },
+    "missing_additives_n": {
+      "1": 4.91,
+      "2": 70.98,
+      "3": 0.0,
+      "4": 0.0
+    },
+    "missing_categories": {
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0,
+      "4": 17.0
+    },
+    "missing_energy_kcal": {
+      "1": 11.04,
+      "2": 33.72,
+      "3": 6.64,
+      "4": 9.75
+    },
+    "missing_sugars": {
+      "1": 14.29,
+      "2": 35.39,
+      "3": 9.35,
+      "4": 11.74
+    }
+  },
+  "cross_split_overlap_full": {
+    "code": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "split_group_id": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "product_name_clean": {
+      "shared_unique": 36177,
+      "eval_rows_sharing_pct": 33.976
+    },
+    "ingredients_text_clean": {
+      "shared_unique": 3559,
+      "eval_rows_sharing_pct": 3.767
+    },
+    "near_identical_ingr_skeleton_ge20": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "product_name_plus_brand": {
+      "shared_unique": 10926,
+      "eval_rows_sharing_pct": 6.046
+    }
+  },
+  "cross_split_overlap_bench": {
+    "code": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "split_group_id": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "product_name_clean": {
+      "shared_unique": 2083,
+      "eval_rows_sharing_pct": 15.68
+    },
+    "ingredients_text_clean": {
+      "shared_unique": 322,
+      "eval_rows_sharing_pct": 2.23
+    },
+    "near_identical_ingr_skeleton_ge20": {
+      "shared_unique": 0,
+      "eval_rows_sharing_pct": 0.0
+    },
+    "product_name_plus_brand": {
+      "shared_unique": 195,
+      "eval_rows_sharing_pct": 1.045
+    }
+  }
+}

@@ -17,3 +17,10 @@ catboost_info/
 # Tutorial / course materials (do not commit to repo)
 ML tutorial 2 - Preprocessing and MLE-20261129.zip
 tutorial_tmp/
+
+# Viva preparation files (student study material - excluded from git)
+VIVA_GUIDE.md
+VIVA_QUESTIONS.md
+CHEATSHEET.md
+PROJECT_FLOW.md
+TWO_DAY_STUDY_PLAN.md

@@ -1,0 +1,8 @@
+model,point_macro_f1,ci95_low,ci95_high,delta_vs_baseline,delta_ci95_low,delta_ci95_high,p_value_vs_baseline
+Round-2 Baseline (Val-Selected Ensemble),0.90125,0.89332,0.90918,0.0,0.0,0.0,1.0
+Branch A: Word+Char LinearSVC,0.90528,0.89812,0.91214,0.00403,-0.00407,0.01238,0.17
+Branch B: Enhanced Struct LightGBM,0.90851,0.902,0.91499,0.00726,0.00174,0.01359,0.004
+Hybrid Soft-Voting (Text+Struct LGBM),0.92432,0.91867,0.93029,0.02307,0.01611,0.02999,0.0
+Text-Informed LightGBM,0.93184,0.92614,0.93775,0.03058,0.02434,0.03738,0.0
+Text-Informed XGBoost,0.93292,0.92755,0.93834,0.03166,0.02507,0.03854,0.0
+Hybrid 5-Model Blend (Selected),0.93266,0.92719,0.93809,0.03141,0.02494,0.03867,0.0
