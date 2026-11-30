@@ -68,26 +68,27 @@ NOTEBOOKS: dict[str, list[tuple[str, str]]] = {
                  "pd.DataFrame({m: v['group_counts'] for m, v in s4['modes'].items()}).fillna(0).astype(int)"),
         ("code", "prov = pd.read_csv(R / 'feature_provenance.csv')\nprov.head(15)"),
         ("md", "PCA on the 278 raw_text_packaging features (fitted on training rows): variance is spread thinly."),
-        ("code", "pca = load(R / 'tuning_details.json')['pca_analysis']\npd.Series(pca)"),
-        ("code", "show(PLOTS / '09_pca_explained_variance.png')"),
+        ("code", "pca = load(R / 'required_200k/tuning_details.json')['pca_analysis']\npd.Series(pca)"),
+        ("code", "show(R / 'required_200k/plots/09_pca_explained_variance.png')"),
         ("md", "Hybrid configuration chosen on validation (text model, missing-value strategy, GBDT parameters):"),
         ("code", "load(R / 'v2_experiments/hyperparameters_bench.json')"),
     ],
     "04_model_benchmarking.ipynb": [
-        ("md", "# 4. Model benchmarking\nAll models on the same 20,000-product test set. S1 = required benchmark (70k), S2-S5 = hybrid "
-               "models (70k/200k, packaging-only vs +category). `selected_by_val` marks the validation-selected model per stage."),
+        ("md", "# 4. Model benchmarking\nEvery model is trained on the same 200,000 products and scored on the same 20,000-product test "
+               "set. S1 = required benchmark, S3-S6 = hybrid models (S6 = final); R1/R2 = 70k scale reference. `selected_by_val` marks the "
+               "validation-selected model per stage."),
         ("code", SETUP),
         ("code", "allr = pd.read_csv(R / 'ALL_MODELS_RESULTS.csv')\n"
                  "allr[['stage','model','val_macro_f1','macro_f1','accuracy','weighted_f1','roc_auc_ovr_macro','train_time_sec','inference_time_sec','selected_by_val']].round(4)"),
         ("md", "Per-class precision / recall / F1 / one-vs-rest ROC-AUC (required benchmark):"),
         ("code", "pc = [c for c in allr.columns if c.split('_nova_')[0] in ('precision','recall','f1','roc_auc') and '_nova_' in c]\n"
-                 "allr[allr.stage.str.startswith('S1')][['model'] + pc].round(3)"),
+                 "allr[allr.stage.str.startswith('S1')][['model'] + pc].round(3)  # 200k required benchmark"),
         ("md", "Decision tree: depth and pruning sweeps (3-fold group CV macro F1)."),
-        ("code", "dt = load(R / 'tuning_details.json')['decision_tree']\n"
+        ("code", "dt = load(R / 'required_200k/tuning_details.json')['decision_tree']\n"
                  "print('best:', dt['best_params'])\npd.DataFrame(dt['depth_sweep'])"),
         ("code", "pd.DataFrame(dt['pruning_sweep'])"),
-        ("code", "show(PLOTS / '08_decision_tree_depth_pruning.png')"),
-        ("code", "pd.DataFrame({k: v['best_params'] for k, v in load(R / 'tuning_details.json').items() if isinstance(v, dict) and 'best_params' in v}).T"),
+        ("code", "show(R / 'required_200k/plots/08_decision_tree_depth_pruning.png')"),
+        ("code", "pd.DataFrame({k: v['best_params'] for k, v in load(R / 'required_200k/tuning_details.json').items() if isinstance(v, dict) and 'best_params' in v}).T"),
         ("md", "Is each improvement real? Paired group bootstrap (B=1000) on the test set:"),
         ("code", "pd.read_csv(R / 'final_bootstrap_ci.csv').round(4)"),
         ("code", "show(PLOTS / '22_stage_progression.png')"),
@@ -98,14 +99,14 @@ NOTEBOOKS: dict[str, list[tuple[str, str]]] = {
         ("md", "# 5. Extra analysis\nHow much of the label each information source recovers, why the model predicts what it does, "
                "where it fails, and how robust it is."),
         ("code", SETUP),
-        ("code", "pd.read_csv(R / 'ablation_results.csv')[['experiment','n_features','macro_f1','accuracy','nova4_precision','nova4_recall','nova4_f1']].round(4)"),
-        ("code", "show(PLOTS / '11_information_recovery_and_ablation.png')"),
-        ("code", "show(PLOTS / '15_nova4_recovery_by_modality.png')"),
+        ("code", "pd.read_csv(R / 'required_200k/ablation_results.csv')[['experiment','n_features','macro_f1','accuracy','nova4_precision','nova4_recall','nova4_f1']].round(4)"),
+        ("code", "show(R / 'required_200k/plots/11_information_recovery_and_ablation.png')"),
+        ("code", "show(R / 'required_200k/plots/15_nova4_recovery_by_modality.png')"),
         ("md", "SHAP of the final text-informed LightGBM (4,000 test products):"),
         ("code", "print(load(R / 'final_shap_summary.json'))\npd.read_csv(R / 'final_shap_importance.csv').head(20).round(3)"),
         ("code", "show(PLOTS / '25_final_shap_by_class.png')"),
         ("code", "show(PLOTS / '26_final_shap_beeswarm_nova4_nova3.png')"),
-        ("code", "show(PLOTS / '14_2d_class_separation_pca_tsne.png')"),
+        ("code", "show(R / 'required_200k/plots/14_2d_class_separation_pca_tsne.png')"),
         ("md", "Robustness of the final models by language, country, ingredient presence and brand novelty:"),
         ("code", "pd.read_csv(R / 'final_robustness_subgroups.csv').round(4)"),
         ("md", "Stress test on the final model (through the app's input path):"),

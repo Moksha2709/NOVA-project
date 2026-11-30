@@ -35,15 +35,18 @@ def _cm(path: Path) -> np.ndarray:
 def stage_progression() -> None:
     allr = pd.read_csv(R / "ALL_MODELS_RESULTS.csv")
     boot = pd.read_csv(R / "final_bootstrap_ci.csv")
-    sel = allr[allr["selected_by_val"] == "YES"].reset_index(drop=True)
-    labels = ["S1\nrequired\n70k", "S2\nhybrid\n70k", "S3\nhybrid\n200k", "S4\n+category\n200k",
-              "S5\n+tag text\n200k", "S6\n+name/brand\n200k"]
+    main = ["S1", "S3", "S4", "S5", "S6"]  # all trained on the same 200k sample; 70k runs are only a scale reference
+    sel = allr[(allr["selected_by_val"] == "YES") & allr["stage"].str[:2].isin(main)]
+    sel = sel.set_index(sel["stage"].str[:2]).loc[main].reset_index(drop=True)
+    labels = ["S1\nrequired\nbenchmark", "S3\nhybrid\n(+text model)", "S4\n+category\n/country",
+              "S5\n+tag text", "S6\n+name/brand\n(final)"]
     # bootstrap rows of the validation-selected model of S2..S6 (S5's selected model is the blend)
     b = boot.set_index("model")
-    keys = ["S2 70k packaging-only: Text-Informed LightGBM", "S3 200k packaging-only: Text-Informed LightGBM",
+    keys = ["S1 200k required benchmark: LightGBM", "S3 200k packaging-only: Text-Informed LightGBM",
             "S4 200k +category: Text-Informed LightGBM", "S5 200k +category+tag-text: 5-Model Blend",
             "S6 200k +name/brand/labels/lang: Text-Informed LightGBM (FINAL)"]
-    ci = [None] + [(b.loc[k, "ci95_low"], b.loc[k, "ci95_high"]) for k in keys]
+    b = b[~b.index.duplicated()]
+    ci = [(b.loc[k, "ci95_low"], b.loc[k, "ci95_high"]) for k in keys]
 
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(12.5, 4.3), gridspec_kw={"width_ratios": [1, 1.4]})
     x = np.arange(len(sel))
@@ -58,7 +61,7 @@ def stage_progression() -> None:
     a1.set_ylim(0.89, 0.98)
     a1.set_xlim(-0.3, len(sel) - 0.4)
     a1.grid(axis="y", color=GRID, lw=0.8)
-    a1.set_title("Validation-selected model per stage\n(error bars: 95% paired group-bootstrap CI)", fontsize=9.5, color=INK, loc="left")
+    a1.set_title("Validation-selected model per stage, all trained on 200k\n(error bars: 95% paired group-bootstrap CI)", fontsize=9.5, color=INK, loc="left")
 
     w = 0.2
     for c in range(4):
@@ -88,7 +91,7 @@ def all_confusion_matrices() -> None:
           ("S6 Text-informed LightGBM (FINAL)", "text-informed_lightgbm"), ("S6 Text-informed XGBoost", "text-informed_xgboost"),
           ("S6 Text-informed CatBoost", "text-informed_catboost"), ("S6 Text-informed MLP", "text-informed_pytorch_mlp"),
           ("S6 5-model blend", "hybrid_5-model_blend")]
-    items = [(f"S1 {n}", R / "confusion_matrices" / f"{f}_cm.csv") for n, f in s1] + [(n, s6dir / f"{f}_cm.csv") for n, f in s6]
+    items = [(f"S1 {n}", R / "required_200k/confusion_matrices" / f"{f}_cm.csv") for n, f in s1] + [(n, s6dir / f"{f}_cm.csv") for n, f in s6]
 
     ncol = 6
     nrow = int(np.ceil(len(items) / ncol))

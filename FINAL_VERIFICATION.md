@@ -2,7 +2,7 @@
 
 Generated 2026-11-30 from a real run of `python -m pytest tests -v` (Python 3.14.4).
 
-**Result: 30 passed, 1 warning in 18.85s**
+**Result: 30 passed, 1 warning in 18.98s**
 
 | Test file | Test | Result |
 |---|---|---|
@@ -43,6 +43,7 @@ Generated 2026-11-30 from a real run of `python -m pytest tests -v` (Python 3.14
 - **Feature extraction:** extractors are fitted on train only and never refit on transform; stable dimensions; no NaN/Inf.
 - **Metrics:** accuracy/F1, ECE, severe-error rate (SCER) correctness on constructed cases.
 - **Results integrity:** every required model and every required metric is present in `results/ALL_MODELS_RESULTS.csv`, exactly one validation-selected model per stage; bootstrap gain CI excludes 0; abstention coverage is monotone.
+- **One training size:** every main-result model (required benchmark and hybrid) is trained on the same 200k sample.
 - **Demo app:** the app's inference path (raw package fields -> features -> saved model) reproduces the evaluated final model's test predictions.
 
 Rerun: `python -m pytest tests/`

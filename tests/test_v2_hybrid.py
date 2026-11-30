@@ -202,8 +202,12 @@ def test_all_models_results_cover_problem_statement():
     if not ALL_RESULTS.exists():
         pytest.skip("run build_all_results.py first")
     df = pd.read_csv(ALL_RESULTS)
+    s1 = df[df["stage"].str.startswith("S1")]
+    assert (s1["train_rows"] == 200_000).all(), "main required benchmark must be trained on the 200k sample"
     for m in REQUIRED_MODELS:
-        assert m in set(df["model"]), f"required benchmark model missing: {m}"
+        assert m in set(s1["model"]), f"required benchmark model missing from S1 (200k): {m}"
+    main = df[df["stage"].str[:2].isin(["S1", "S3", "S4", "S5", "S6"])]
+    assert (main["train_rows"] == 200_000).all(), "all main-result models must share one training size"
     for c in REQUIRED_METRICS:
         assert df[c].notna().all(), f"metric {c} missing for some model"
     # exactly one validation-selected model per stage

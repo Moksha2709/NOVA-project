@@ -4,13 +4,13 @@ required by the problem statement (Section 4), on the same 20k test set (test_be
 
 Output: results/ALL_MODELS_RESULTS.csv  (+ results/ALL_MODELS_RESULTS.md for quick reading)
 
-Stages:
-  S1  Required benchmark (DT, RF, PCA+LR vs LR, AdaBoost, GB, XGB, LGBM, CatBoost, baseline) - 70k train
-  S2  V2 hybrid (text + structured) - 70k train
+Stages (main results, all trained on the same 200k sample):
+  S1  Required benchmark (DT, RF, PCA+LR vs LR, AdaBoost, GB, XGB, LGBM, CatBoost, baseline) - 200k train
   S3  V2 hybrid - 200k train, packaging-only (raw_text_packaging)
   S4  V2 hybrid - 200k train, + categories / countries / OFF additive tags
   S5  V2 hybrid - 200k train, S4 + category/country tag bag in the text branch
   S6  V2 hybrid - 200k train, S5 + product name, brand frequency, labels, language (extended_metadata) -> FINAL
+Scale reference (70k train): R1 = required benchmark, R2 = packaging-only hybrid (formerly "S2").
 The final model is the one with the highest VALIDATION macro F1 within its stage (test never used).
 """
 from __future__ import annotations
@@ -21,12 +21,15 @@ import pandas as pd
 
 R = Path("results")
 STAGES = [
-    ("S1 Required benchmark (70k)", 70_000, R / "metrics.csv", R / "validation_metrics.csv"),
-    ("S2 Hybrid, packaging-only (70k)", 70_000, R / "v2_experiments/bench_test_results.csv", R / "v2_experiments/bench_val_results.csv"),
+    # ---- main results: every model trained on the same 200k sample of train_full ----
+    ("S1 Required benchmark (200k)", 200_000, R / "required_200k/metrics.csv", R / "required_200k/validation_metrics.csv"),
     ("S3 Hybrid, packaging-only (200k)", 200_000, R / "v2_200k/test_results.csv", R / "v2_200k/val_results.csv"),
     ("S4 Hybrid, +category/country (200k)", 200_000, R / "v2_200k_packaging_plus_category/test_results.csv", R / "v2_200k_packaging_plus_category/val_results.csv"),
     ("S5 Hybrid, +category/country +tag-text (200k)", 200_000, R / "v2_200k_packaging_plus_category_texttags/test_results.csv", R / "v2_200k_packaging_plus_category_texttags/val_results.csv"),
     ("S6 Hybrid, S5 + name/brand/labels/language (200k)", 200_000, R / "v2_200k_extended_metadata_texttags/test_results.csv", R / "v2_200k_extended_metadata_texttags/val_results.csv"),
+    # ---- scale reference: the same pipelines trained on 70k (used only to measure the effect of training size) ----
+    ("R1 70k reference: required benchmark", 70_000, R / "metrics.csv", R / "validation_metrics.csv"),
+    ("R2 70k reference: hybrid, packaging-only", 70_000, R / "v2_experiments/bench_test_results.csv", R / "v2_experiments/bench_val_results.csv"),
 ]
 
 # Val files of S1/S2 sometimes name a model slightly differently from the test file
@@ -63,7 +66,7 @@ def main() -> None:
 
     # S2 (70k hybrid) logged 0.0s inference for derived models. A blend's inference cost is the sum
     # of its measured components; the hierarchical model was never timed -> NaN (not a fake 0).
-    s2 = df["stage"].str.startswith("S2")
+    s2 = df["stage"].str.startswith("R2")
     comp = ["Branch A: Text_Word50k_Char50k_CalibratedLinearSVC", "Text-Informed LightGBM", "Text-Informed XGBoost",
             "Text-Informed CatBoost", "Text-Informed PyTorch MLP"]
     comp_sum = df.loc[s2 & df["model"].isin(comp), "inference_time_sec"].sum()

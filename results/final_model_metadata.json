@@ -72,20 +72,15 @@
     "reproduce": "python run_v2_200k.py"
   },
   "required_benchmark_best": {
-    "name": "Ensemble (Soft-Voting) (S1, 70k, raw_text_packaging)",
+    "name": "LightGBM (S1, 200k, raw_text_packaging, validation-selected)",
     "test_metrics": {
-      "val_macro_f1": 0.90922,
-      "macro_f1": 0.90125,
-      "accuracy": 0.9307,
-      "weighted_f1": 0.93111,
-      "roc_auc_ovr_macro": 0.98803,
-      "f1_nova_1": 0.8698,
-      "f1_nova_2": 0.92086,
-      "f1_nova_3": 0.8496,
-      "f1_nova_4": 0.96475,
-      "train_time_sec": 103.72403,
-      "inference_time_sec": 1.46199
+      "val_macro_f1": 0.91977,
+      "macro_f1": 0.91517,
+      "accuracy": 0.94015,
+      "weighted_f1": 0.94035,
+      "roc_auc_ovr_macro": 0.99041
     }
   },
-  "random_seed": 2026
+  "random_seed": 2026,
+  "training_size_note": "All main-result models (S1 required benchmark, S3-S6 hybrid) use the same 200k sample; 70k runs are a scale reference only."
 }

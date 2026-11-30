@@ -40,8 +40,10 @@ def main() -> None:
         assert np.array_equal(z["y_test"].astype(int), y)
         return z[key].argmax(axis=1) + 1
 
+    r200 = np.load(R / "required_200k/ckpt/LightGBM.npz")
     models = {
-        "S2 70k packaging-only: Text-Informed LightGBM": s2["p_lgbm_inf_test"].argmax(axis=1) + 1,
+        "S1 200k required benchmark: LightGBM": r200["ytp"].astype(int),
+        "R2 70k reference, packaging-only hybrid: Text-Informed LightGBM": s2["p_lgbm_inf_test"].argmax(axis=1) + 1,
         "S3 200k packaging-only: Text-Informed LightGBM": load("v2_200k/test_predictions_and_probas.npz", "p_lgbm_test"),
         "S4 200k +category: Text-Informed LightGBM": load("v2_200k_packaging_plus_category/test_predictions_and_probas.npz", "p_lgbm_test"),
         "S5 200k +category+tag-text: 5-Model Blend": load("v2_200k_packaging_plus_category_texttags/test_predictions_and_probas.npz", "p_blend_test"),
@@ -64,13 +66,29 @@ def main() -> None:
     for i, n in enumerate(names):
         row = {"model": n, "test_macro_f1": point[i],
                "ci95_low": np.percentile(boot[:, i], 2.5), "ci95_high": np.percentile(boot[:, i], 97.5)}
-        ref = names.index("S5 200k +category+tag-text: 5-Model Blend") if n.startswith("S6") else i - 1
-        if i > 0:  # paired delta vs the previous stage's selected model
+        # what each row is compared with (paired): size effect, architecture effect, then each added feature set
+        refs = {
+            "S3 200k packaging-only: Text-Informed LightGBM": "R2 70k reference, packaging-only hybrid: Text-Informed LightGBM",
+            "S4 200k +category: Text-Informed LightGBM": "S3 200k packaging-only: Text-Informed LightGBM",
+            "S5 200k +category+tag-text: 5-Model Blend": "S4 200k +category: Text-Informed LightGBM",
+            "S5 200k +category+tag-text: Text-Informed LightGBM": "S5 200k +category+tag-text: 5-Model Blend",
+            "S6 200k +name/brand/labels/lang: Text-Informed LightGBM (FINAL)": "S5 200k +category+tag-text: 5-Model Blend",
+        }
+        ref = names.index(refs[n]) if n in refs else None
+        if ref is not None:
             d = boot[:, i] - boot[:, ref]
             row.update({"compared_to": names[ref], "delta": point[i] - point[ref],
                         "delta_ci95_low": np.percentile(d, 2.5), "delta_ci95_high": np.percentile(d, 97.5),
                         "p_value_one_sided": float(np.mean(d <= 0))})
         rows.append(row)
+    # extra row: the hybrid architecture at the SAME training size (200k): S1 LightGBM -> S3 text-informed LightGBM
+    i1, i3 = names.index("S1 200k required benchmark: LightGBM"), names.index("S3 200k packaging-only: Text-Informed LightGBM")
+    d = boot[:, i3] - boot[:, i1]
+    rows.append({"model": names[i3] + " [architecture effect]", "test_macro_f1": point[i3],
+                 "ci95_low": np.percentile(boot[:, i3], 2.5), "ci95_high": np.percentile(boot[:, i3], 97.5),
+                 "compared_to": names[i1], "delta": point[i3] - point[i1],
+                 "delta_ci95_low": np.percentile(d, 2.5), "delta_ci95_high": np.percentile(d, 97.5),
+                 "p_value_one_sided": float(np.mean(d <= 0))})
     out = pd.DataFrame(rows)
     out.to_csv(R / "final_bootstrap_ci.csv", index=False)
     with pd.option_context("display.width", 250, "display.max_columns", 20):

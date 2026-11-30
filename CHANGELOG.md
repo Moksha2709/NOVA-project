@@ -2,6 +2,21 @@
 
 All notable changes and optimization milestones for this project are documented in this file.
 
+## [V3.2.0] - 2026-11-30 — One training size: required benchmark re-run at 200k
+
+### Added
+- `run_required_200k.py`: the required benchmark (DT, RF, LR, PCA+LR, AdaBoost, sklearn GB, XGBoost, LightGBM, CatBoost,
+  soft-voting, baseline) re-tuned and evaluated on the same 200k sample as the hybrid models (same grids and 3-fold group CV
+  as before), plus the information-source experiments / ablation and the 2D projections at 200k (`results/required_200k/`).
+- Every required model improves at 200k (+0.004 to +0.016); best required model is now LightGBM (test macro F1 0.9152).
+  Decision tree re-tuned: depth 16, ccp_alpha 5e-5 (was depth 12, 1e-4 at 70k).
+- Bootstrap: hybrid architecture vs best required model at the same size +0.0263 (95% CI +0.0219 to +0.0309).
+
+### Changed
+- All main results (report, README, results table, figures 08-11, 14, 15, 22, 23, notebooks) now use the 200k required benchmark;
+  the 70k runs are an Appendix "scale reference" (R1 = required benchmark, R2 = hybrid, formerly "S2").
+- Test `test_all_models_results_cover_problem_statement` now asserts that every main-result model is trained on 200k.
+
 ## [V3.1.0] - 2026-11-30 — Final-model analysis, S6 final model, demo app
 
 ### Added

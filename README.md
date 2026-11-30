@@ -23,19 +23,22 @@ Predict a packaged food's **NOVA processing group (1–4)** from the information
 
 ## Headline results (test_bench, 20,000 products)
 
+**Every model below is trained on the same 200,000-product sample** and scored on the same validation (10k) and test (20k) sets.
+
 | | Train rows | Test macro F1 | Accuracy | Weighted F1 | ROC-AUC (OvR) |
 |---|---:|---:|---:|---:|---:|
-| Majority-class baseline | 70k | 0.1976 | 0.6536 | 0.5167 | 0.5000 |
-| Best required benchmark model (soft-voting ensemble) | 70k | 0.9013 | 0.9307 | 0.9311 | 0.9880 |
+| Majority-class baseline | 200k | 0.1976 | 0.6536 | 0.5167 | 0.5000 |
+| Best required benchmark model (LightGBM, validation-selected) | 200k | 0.9152 | 0.9402 | 0.9403 | 0.9904 |
 | Packaging-only hybrid (text-informed LightGBM) | 200k | 0.9415 | 0.9625 | 0.9623 | 0.9947 |
 | **Final: text-informed LightGBM, + category, country, name, brand, labels, language** | **200k** | **0.9699** | **0.9748** | **0.9748** | **0.9978** |
 
 Final model per class (test): NOVA 1 F1 0.962 · NOVA 2 0.993 · NOVA 3 0.940 · NOVA 4 0.985.
 95% paired group-bootstrap CI of the final test macro F1: 0.9670–0.9730 (`results/final_bootstrap_ci.csv`).
 
-**What moved the score (paired group bootstrap, B=1000):**
-hybrid text + structured architecture +0.031 · 70k → 200k training rows +0.0096 (CI +0.0057…+0.0133) ·
-adding categories & countries +0.0263 (CI +0.0220…+0.0308) — both significant. Putting all category tags into the text
+**What moved the score (paired group bootstrap, B=1000, all at 200k):**
+hybrid text + structured architecture vs best required model +0.0263 (CI +0.0219…+0.0309) ·
+adding categories & countries +0.0263 (CI +0.0220…+0.0308) — both significant. (Training size, measured separately:
+the same hybrid gains +0.0096 from 70k to 200k rows, CI +0.0057…+0.0133.) Putting all category tags into the text
 model (S5, +0.0012) is not significant. Adding product name, brand, labels and language (S6) raised validation macro F1
 from 0.9695 to 0.9703, so S6 became the final model; its test gain over S5 is **marginal** (+0.0010, CI −0.0001…+0.0021).
 The final model is a single LightGBM, ~20× faster than the 5-model blend; the blend is better calibrated (ECE 0.0047 vs 0.0157)
@@ -52,37 +55,43 @@ Two headline numbers are reported on purpose: Open Food Facts derives NOVA 1/2 p
 category/country)** is the ranking number (categories/countries are allowed inputs in the problem statement). On test products
 that have categories the category model still gains +0.028 over packaging-only, so the gain is not the "no categories" shortcut.
 
-### Required benchmark (S1, 70k training rows, `raw_text_packaging` features)
+### Required benchmark (S1, 200k training rows, `raw_text_packaging` features)
+
+All required models re-tuned on the 200k sample (3-fold group CV, feature extractor fitted inside each fold;
+`run_required_200k.py`, results in `results/required_200k/`).
 
 | Model | Val F1 | Test F1 | Accuracy | Weighted F1 | ROC-AUC | Train s | Infer s |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| XGBoost | 0.9067 | 0.9036 | 0.9312 | 0.9315 | 0.9887 | 38.2 | 0.112 |
-| Soft-voting ensemble (val-selected) | 0.9092 | 0.9013 | 0.9307 | 0.9311 | 0.9880 | 103.7 | 1.462 |
-| LightGBM | 0.9071 | 0.8994 | 0.9292 | 0.9299 | 0.9881 | 33.8 | 1.103 |
-| Random Forest (tuned) | 0.9005 | 0.8931 | 0.9236 | 0.9238 | 0.9849 | 4.8 | 0.223 |
-| CatBoost | 0.8986 | 0.8928 | 0.9228 | 0.9230 | 0.9860 | 26.9 | 0.025 |
-| Gradient Boosting (sklearn) | 0.8865 | 0.8810 | 0.9154 | 0.9155 | 0.9839 | 84.7 | 0.458 |
-| Logistic Regression (no PCA) | 0.8888 | 0.8716 | 0.9097 | 0.9106 | 0.9818 | 3.7 | 0.021 |
-| PCA (95% variance) + Logistic Regression | 0.8884 | 0.8694 | 0.9082 | 0.9092 | 0.9806 | 4.0 | 0.035 |
-| Decision Tree (tuned: depth 12, ccp_alpha 1e-4) | 0.8765 | 0.8677 | 0.9052 | 0.9062 | 0.9720 | 1.8 | 0.005 |
-| AdaBoost | 0.8746 | 0.8591 | 0.8958 | 0.8963 | 0.9669 | 63.1 | 0.560 |
+| LightGBM (val-selected) | 0.9198 | 0.9152 | 0.9402 | 0.9403 | 0.9904 | 51.0 | 1.010 |
+| Soft-voting ensemble (XGB + LGBM + CatBoost + RF) | 0.9181 | 0.9123 | 0.9376 | 0.9380 | 0.9899 | 230.7 | 1.320 |
+| XGBoost | 0.9164 | 0.9114 | 0.9355 | 0.9364 | 0.9902 | 106.9 | 0.159 |
+| Random Forest (tuned) | 0.9107 | 0.8994 | 0.9287 | 0.9290 | 0.9870 | 22.0 | 0.127 |
+| CatBoost | 0.8993 | 0.8980 | 0.9277 | 0.9279 | 0.9873 | 50.8 | 0.024 |
+| Gradient Boosting (sklearn) | 0.8985 | 0.8919 | 0.9217 | 0.9220 | 0.9859 | 292.0 | 0.509 |
+| Logistic Regression (no PCA) | 0.8906 | 0.8770 | 0.9134 | 0.9143 | 0.9830 | 7.5 | 0.026 |
+| Decision Tree (tuned: depth 16, ccp_alpha 5e-5) | 0.8900 | 0.8768 | 0.9107 | 0.9115 | 0.9772 | 8.0 | 0.009 |
+| PCA (95% variance) + Logistic Regression | 0.8894 | 0.8731 | 0.9106 | 0.9114 | 0.9816 | 9.7 | 0.040 |
+| AdaBoost | 0.8745 | 0.8630 | 0.8990 | 0.8998 | 0.9684 | 215.1 | 0.670 |
 | Majority baseline | 0.1976 | 0.1976 | 0.6536 | 0.5167 | 0.5000 | 0.0 | 0.000 |
 
 Per-class precision/recall/F1/ROC-AUC, balanced accuracy, MCC, QWK, Brier, ECE and the severe-error rate for **every**
-model (49 rows, stages S1–S6) are in `results/ALL_MODELS_RESULTS.csv` (readable copy: `results/ALL_MODELS_RESULTS.md`).
-Confusion matrices (counts) for every model: `results/confusion_matrices/` (S1), `results/v2_experiments/confusion_matrices/`
-(S2), `results/v2_200k*/confusion_matrices/` (S3–S6); all in one figure: `results/plots/23_all_confusion_matrices.png`.
+model (60 rows: stages S1, S3–S6 at 200k, plus the 70k scale reference R1/R2) are in `results/ALL_MODELS_RESULTS.csv` (readable copy: `results/ALL_MODELS_RESULTS.md`).
+Confusion matrices (counts) for every model: `results/required_200k/confusion_matrices/` (S1), `results/v2_200k*/confusion_matrices/`
+(S3–S6), `results/confusion_matrices/` and `results/v2_experiments/confusion_matrices/` (70k reference); all in one figure: `results/plots/23_all_confusion_matrices.png`.
 
 ### Stages
 
 | Stage | Training rows | Features | Script | Results folder |
 |---|---:|---|---|---|
-| S1 required benchmark | 70,000 | raw_text_packaging (278 structured features) | `run_stage5_to_7_benchmark.py` | `results/` |
-| S2 hybrid | 70,000 | TF-IDF text model + structured + out-of-fold stacking | `run_v2_experiments.py` | `results/v2_experiments/` |
-| S3 hybrid | 200,000 | as S2 | `run_v2_200k.py` | `results/v2_200k/` |
+| S1 required benchmark | 200,000 | raw_text_packaging (278 structured features) | `run_required_200k.py` | `results/required_200k/` |
+| S3 hybrid | 200,000 | TF-IDF text model + structured + out-of-fold stacking | `run_v2_200k.py` | `results/v2_200k/` |
 | S4 hybrid | 200,000 | S3 + categories, countries, OFF additive tags | `run_v2_200k.py --feature-mode packaging_plus_category` | `results/v2_200k_packaging_plus_category/` |
 | S5 hybrid | 200,000 | S4 + all category/country tags in the text model | `run_v2_200k.py --feature-mode packaging_plus_category --text-tags` | `results/v2_200k_packaging_plus_category_texttags/` |
 | **S6 hybrid (final)** | 200,000 | S5 + product name, brand frequency, labels, language | `run_v2_200k.py --feature-mode extended_metadata --text-tags --reuse-text-ckpt ...` | `results/v2_200k_extended_metadata_texttags/` |
+| R1 (70k reference) | 70,000 | as S1 | `run_stage5_to_7_benchmark.py` | `results/` |
+| R2 (70k reference) | 70,000 | as S3 (development run, formerly "S2") | `run_v2_experiments.py` | `results/v2_experiments/` |
+
+The 70k runs are kept only to measure the effect of training size (every required model and the hybrid improve with 200k rows).
 
 ## Demo app (live prediction)
 
@@ -121,13 +130,16 @@ python run_stage2_eda.py              # EDA tables + figures 01-07
 python run_stage3_preprocessing.py    # cleaning, dedup, grouped 70/10/20 split, benchmark samples
 python run_stage4_features.py         # feature regimes (raw_text / strict / +category / extended)
 
-# 2. Required benchmark (S1): DT, RF, PCA+LR vs LR, AdaBoost, GB, XGBoost, LightGBM, CatBoost, baseline
-python run_stage5_to_7_benchmark.py   # tuning (3-fold group CV), test metrics, confusion matrices
-python run_stage8_extra_analysis.py   # modality recovery/ablation, SHAP, 2D projections, robustness
+# 2. Development stage at 70k (R1, R2): needed - run_v2_experiments.py chooses the text model and settings the 200k hybrid reuses
+python run_stage5_to_7_benchmark.py   # required benchmark at 70k (R1)
+python run_stage8_extra_analysis.py   # 70k extra analyses
+python run_v2_experiments.py          # hybrid at 70k (R2); selects text model, missing-value strategy (val only)
+python run_v2_extra_analyses.py       # 70k abstention / missingness / bootstrap
 
-# 3. Hybrid models
-python run_v2_experiments.py          # S2: 70k hybrid; selects text model, missing-value strategy (val only)
-python run_v2_extra_analyses.py       # S2 extras: abstention, missingness stress test, 70k bootstrap
+# 3. Required benchmark at 200k (S1): DT, RF, PCA+LR vs LR, AdaBoost, GB, XGBoost, LightGBM, CatBoost, baseline
+python run_required_200k.py           # ~80 min: tuning (3-fold group CV), metrics, CMs, information sources, 2D projections
+
+# 4. Hybrid models (200k)
 python run_v2_200k.py                                                     # S3  (~20 min)
 python run_v2_200k.py --feature-mode packaging_plus_category \
        --reuse-text-ckpt results/v2_200k/ckpt_text_branch.npz             # S4  (~5 min)
@@ -135,7 +147,7 @@ python run_v2_200k.py --feature-mode packaging_plus_category --text-tags  # S5  
 python run_v2_200k.py --feature-mode extended_metadata --text-tags \
        --reuse-text-ckpt results/v2_200k_packaging_plus_category_texttags/ckpt_text_branch.npz   # S6 (~5 min, FINAL)
 
-# 4. Consolidation, statistics, figures, report
+# 5. Consolidation, statistics, figures, report
 python build_all_results.py           # results/ALL_MODELS_RESULTS.csv / .md
 python run_final_bootstrap.py         # results/final_bootstrap_ci.csv
 python run_final_robustness.py        # results/final_robustness_subgroups.csv
@@ -144,7 +156,7 @@ python make_final_plots.py            # figures 22-24
 python run_stage9_report.py           # Final_Report.pdf
 python build_notebooks.py             # notebooks/ (results walkthroughs, executed)
 
-# 5. Tests (leakage, split disjointness, metric correctness, result completeness)
+# 6. Tests (leakage, split disjointness, metric correctness, result completeness)
 python -m pytest tests/
 ```
 
