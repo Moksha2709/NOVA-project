@@ -1,12 +1,6 @@
-"""Execute Stage 9: Generate Final_Report.pdf."""
+"""Stage 9: build the project report from LaTeX (report/Final_Report.tex -> Final_Report.pdf)."""
 
-from src.report_generator import build_final_report
-
-
-def main() -> None:
-    out = build_final_report()
-    print(f"Generated {out} ({out.stat().st_size / 1024:.1f} KB)")
-
+from make_latex_report import main
 
 if __name__ == "__main__":
     main()

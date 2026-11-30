@@ -1,0 +1,907 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small How Processed Is This Food?}
+\fancyhead[R]{\small NOVA group prediction}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\arraystretch}{1.15}
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Huge\bfseries How Processed Is This Food?\par}
+\vspace{0.6cm}
+{\Large Predicting the NOVA processing group of packaged foods\\ from the information on the package\par}
+\vspace{1.5cm}
+{\large\bfseries Team\par}
+\vspace{0.3cm}
+\begin{tabular}{ll}
+\toprule
+\textbf{Name} & \textbf{Roll number} \\
+\midrule
+G V N Mokshagna & BT2024234 \\
+Vivek & BT2024039 \\
+Siddhartha Reddy & BT2024049 \\
+Harsha & BT2024148 \\
+Varshith & IMT2024044 \\
+\bottomrule
+\end{tabular}
+\vspace{1.5cm}
+
+{\large Data: Open Food Facts (1,120,043 labelled products)\par}
+\vspace{0.3cm}
+{\large Ranking metric: macro F1 on a held-out test set of 20,000 products\par}
+\vfill
+{\large November 2026\par}
+\end{titlepage}
+
+\section*{Summary}
+We built a system that predicts how processed a packaged food is, using the four NOVA groups:
+1 (unprocessed or minimally processed), 2 (processed culinary ingredients), 3 (processed foods) and
+4 (ultra-processed foods). The input is only what is written on or about the package: the ingredient list,
+the nutrition table, additives, categories, countries and a few other product details.
+
+All models are trained on the same 200,000 products and tested once on 20,000 other products that were never
+used for any decision. Products that are near-copies of each other are always kept on the same side of the split,
+so the test score is not inflated by memorised duplicates.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Headline results on the 20,000-product test set.}\label{tab:headline}
+\begin{tabular}{>{\raggedright\arraybackslash}p{6.6cm}rrrr}
+\toprule
+\textbf{Model} & \textbf{Macro F1} & \textbf{Accuracy} & \textbf{Weighted F1} & \textbf{ROC-AUC} \\
+\midrule
+Always predict the most common group (baseline) & 0.1976 & 0.6536 & 0.5167 & 0.5000 \\
+Best required benchmark model (LightGBM) & 0.9152 & 0.9402 & 0.9403 & 0.9904 \\
+Our model, printed package information only & 0.9415 & 0.9625 & 0.9623 & 0.9947 \\
+\textbf{Our final model (adds categories, countries, name, brand)} & \textbf{0.9699} & \textbf{0.9748} & \textbf{0.9748} & \textbf{0.9978} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The main findings are:
+\begin{itemize}
+\item \textbf{The final model reaches a test macro F1 of 0.9699} (accuracy 0.9748). On the printed package alone
+it reaches 0.9415.
+\item \textbf{Two changes matter most.} Reading the ingredient list with a text model adds +0.0263 over the best
+required model, and adding categories and countries adds another +0.0263. Both gains are statistically
+significant. Product name, brand, labels and language add only +0.0010.
+\item \textbf{The ingredient list carries most of the signal.} On its own it reaches macro F1 0.866,
+far more than nutrition (0.691) or categories (0.676).
+\item \textbf{Many remaining errors are probably wrong labels.} In 24 of
+40 confident errors we checked by hand, the model's answer fits the NOVA definition better than the stored label.
+\end{itemize}
+
+\tableofcontents
+\newpage
+\section{Introduction}
+NOVA sorts foods by how much industrial processing they went through, not by their nutrients.
+Table~\ref{tab:nova} gives the four groups with examples. Public food databases now carry NOVA labels for many products,
+but the labels are added by volunteers and by rules, and only part of the database has them. Our task has two parts:
+\begin{enumerate}
+\item build a model that predicts the NOVA group of a product from the information on its package, and
+\item find out how much of ``ultra-processed'' can be recovered from each kind of information.
+\end{enumerate}
+We rank models by \emph{macro F1}: we compute the F1 score of each of the four groups and take the plain average, so every
+group counts equally, however rare it is.
+
+\begin{table}[H]
+\centering
+\small
+\caption{The four NOVA groups.}\label{tab:nova}
+\begin{tabular}{cl>{\raggedright\arraybackslash}p{8cm}}
+\toprule
+\textbf{Group} & \textbf{Name} & \textbf{Examples} \\
+\midrule
+1 & Unprocessed or minimally processed & milk, fresh fruit, plain pasta, frozen peas \\
+2 & Processed culinary ingredients & oils, butter, sugar, salt, honey \\
+3 & Processed foods & canned vegetables, cheese, simple bread, salted nuts \\
+4 & Ultra-processed foods & soft drinks, packaged snacks, ham with added dextrose and starch, flavoured yoghurt \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data}
+\subsection{Source and licence}
+We use the Open Food Facts product database, downloaded from Hugging Face
+(\texttt{openfoodfacts/\allowbreak product-database}, file \texttt{food.parquet}) on 28 November 2026. The file is
+7.72\,GB and holds 4,807,583 products with 111 columns. The database is
+released under the Open Database License (ODbL); the individual entries are under the Database Contents License.
+1,120,043 products (23.3\%) have a NOVA label from 1 to 4, and only
+these are used, as the task requires.
+
+\subsection{Why this dataset fits the task}
+Open Food Facts is the largest public food database with NOVA labels, and it stores exactly the information printed on a
+package: the ingredient list, the nutrition table, additives, categories, countries of sale and the brand.
+
+\subsection{How the labels are made, and why it matters}
+Volunteers photograph packages and type in (or OCR) the details. Open Food Facts then assigns the NOVA group with a fixed
+set of rules: it looks for ``marker'' ingredients and additives that indicate group 3 or 4 (for example flavourings,
+modified starch, sweeteners or emulsifiers), and it uses the product category for groups 1 and 2. This has four consequences
+for our work:
+\begin{enumerate}
+\item The labels are only as good as the typed-in data. Typing errors and incomplete ingredient lists lead to wrong labels.
+\item Group 3 or 4 is never assigned without an ingredient list, so a missing ingredient list is itself a strong hint.
+\item Some database columns are computed by the same rules that create the label. Using them would be cheating
+(``target leakage''), so we removed them (Section~\ref{sec:clean}).
+\item A model that matched the labels perfectly would simply be copying the rules. Part of the remaining error is in the
+labels, not in the model (Section~\ref{sec:noise}).
+\end{enumerate}
+
+\section{Exploratory data analysis}
+\begin{itemize}
+\item \textbf{The groups are very unbalanced.} NOVA 1: 133,115 (11.88\%), NOVA 2: 65,515 (5.85\%),
+NOVA 3: 204,477 (18.26\%), NOVA 4: 716,936 (64.01\%). A model that always answers ``4'' is right
+65\% of the time but has a macro F1 of only 0.1976. This is why accuracy alone is misleading
+and macro F1 is the right measure.
+\item \textbf{Missing values depend on the group.} The ingredient list is missing for 70.98\% of NOVA 2 products and
+4.91\% of NOVA 1 products, but for 0.0\% of NOVA 3 and 0.0\% of NOVA 4 products (Figure~\ref{fig:miss}).
+So we keep a ``value is missing'' flag instead of filling the gap and hiding this information.
+\item \textbf{The labels are not fully consistent.} 7,756 NOVA 1 products list at least one additive,
+and 96,241 NOVA 4 products list none. Many ultra-processed products are marked by ingredients
+that are not E-numbers, so the ingredient text is needed, not just an additive count.
+\item \textbf{There are many duplicates.} 21 barcodes appear twice and
+41,539 products share the same name and ingredient list with another product. If such
+copies landed in both the training and the test set, the score would be too high. This shapes our split (Section~\ref{sec:split}).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{../results/plots/01_nova_class_distribution.png}
+\caption{Number of labelled products in each NOVA group.}\label{fig:dist}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{../results/plots/03_missing_by_nova.png}
+\caption{Share of products with a missing field, by NOVA group. Missing ingredient lists occur almost only in groups 1 and 2.}\label{fig:miss}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../results/plots/04_nutrition_by_nova.png}
+\caption{Nutrition per 100\,g by NOVA group. Group 2 (oils, sugar, salt) has extreme values because these products are nearly a single nutrient.}\label{fig:nutr}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{../results/plots/07_top_additives.png}
+\caption{The most common additives. Most of them occur mainly in NOVA 4 products.}\label{fig:add}
+\end{figure}
+
+\section{Cleaning and preprocessing}\label{sec:clean}
+Table~\ref{tab:clean} lists every cleaning step with its reason.
+\begin{table}[H]
+\centering
+\small
+\caption{Cleaning steps.}\label{tab:clean}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{7.2cm}}
+\toprule
+\textbf{Step} & \textbf{Rows affected} & \textbf{Reason} \\
+\midrule
+Keep only NOVA 1-4 & 1,120,043 & Required by the task; unlabelled products cannot be scored. \\
+Drop duplicate barcodes & 21 & The same product twice would leak between splits and count double. \\
+Set aside contradictory copies & 3,002 & Same name and ingredients but different NOVA group: at least one label is wrong and we cannot tell which. \\
+Merge identical copies & 39,771 & Exact copies add no information and inflate scores. \\
+Remove HTML from text & all & Open Food Facts wraps allergens in web markup, which is not package content. \\
+Drop database-computed columns & 7 columns & Known/unknown ingredient counts, palm-oil count, sweetener flags, popularity and scan counts are computed by Open Food Facts, partly by the labelling rules (target leakage). The stored NOVA group is only used as the label. \\
+Impossible nutrition values set to missing & 35,074 values & Values below 0 or above 100\,g per 100\,g, energy above 900\,kcal, sugar above carbohydrates, or saturated fat above total fat are typing errors. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+After cleaning, 1,077,249 products remain. For missing nutrition values we compared three
+options on the validation set: fill with the median and flag five columns (macro F1 0.8934), fill with the
+median and flag all columns (0.8967), or keep the gap and flag all columns (0.9007).
+We chose the last one. Our tree models can handle gaps directly and learn which way a missing value should go. Any values
+we compute from the data (medians, vocabularies, scalers) are learned from the training rows only.
+
+\section{Train, validation and test split}\label{sec:split}
+\begin{itemize}
+\item \textbf{We group near-copies first.} Products with an ingredient list of at least 20 characters are grouped by a
+simplified version of that list (lower case, no numbers or percentages, no filler words such as ``and'' or ``de'').
+Products with a short or missing list are grouped by name and brand. This gives 937,604 groups. A whole group
+always goes to the same split, so size or flavour variants of one product can never be in both training and test.
+\item \textbf{We split 70/10/20.} Using stratified group k-fold, which keeps the group proportions and never splits a
+group, we get 754,073 training, 107,726 validation and 215,450 test products.
+\item \textbf{We use fixed samples for all experiments.} From these splits we draw, group by group, a validation set of
+10,000 and a test set of 20,000 products, and a training set of 200,000 products. Every model in
+the main results uses exactly these three sets. A 70,000-product training sample used during development appears only in
+the appendix, to show the effect of training size.
+\item \textbf{Each set has one job.} The validation set decides everything: features, settings, the missing-value strategy,
+blend weights and the final model. The test set is used only to report results. Inside the training set we use 3-fold
+group cross-validation to tune the required models, and 5-fold group cross-validation to build the text-model features
+(Section~\ref{sec:arch}).
+\item \textbf{We test for leakage.} Automated tests confirm that no barcode and no group is shared between the training,
+validation and test sets, and that no database-computed column is used as a feature (30 tests, all passing).
+\end{itemize}
+
+\section{Feature engineering}
+We group features by where the information comes from, so that we can later measure what each kind adds (Table~\ref{tab:feat}).
+\begin{table}[H]
+\centering
+\small
+\caption{Feature groups.}\label{tab:feat}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4cm}r>{\raggedright\arraybackslash}p{9cm}}
+\toprule
+\textbf{Feature group} & \textbf{Count} & \textbf{What it contains} \\
+\midrule
+Nutrition & 26 & Values per 100\,g, missing flags, ratios such as sugar/carbohydrate, energy check, high-sugar and high-salt flags. \\
+Ingredient text & 228 & Key words in many languages, counts, list length, nesting depth, first-ingredient type, words in the first three ingredients. \\
+E-numbers in the text & 24 & E-numbers and additive classes found in the printed text with simple pattern matching. \\
+Database additive tags & 35 & Additives as recognised by Open Food Facts. \\
+Categories & 62 & The most common product categories. \\
+Countries & 22 & Countries where the product is sold. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We combine these groups into four feature sets: \emph{printed package} (nutrition, ingredient text and E-numbers
+in the text only), \emph{strict package} (database additive tags instead of the text patterns), \emph{package plus category}
+(adds categories and countries) and \emph{extended} (adds product name, brand, labels and language).
+
+\subsection{Our model: a text model feeding a tree model}\label{sec:arch}
+Our model works in two steps (Figure~\ref{fig:stage} shows what each step adds).
+\begin{enumerate}
+\item \textbf{A text model reads the ingredient list.} We turn the text into word pairs (50,000
+features) and short character sequences of 3 to 5 letters (50,000 features). The character
+sequences still work when a word is misspelled or written in another language. A linear support vector machine, calibrated
+to give probabilities, turns this into four probabilities, one per NOVA group. We picked this text model on the validation set
+out of nine options: logistic regression variants scored 0.908 at best,
+naive Bayes 0.773, and the support vector machine 0.911.
+From stage S5 on, the text model also reads all category and country tags.
+\item \textbf{A tree model makes the final decision.} The four text probabilities are added to the other features
+(nutrition, additives, ingredient-list statistics, a 48-number summary of the ingredient words, and, depending on the stage,
+categories, countries, name, brand, labels and language). LightGBM, XGBoost, CatBoost and a small neural network are
+trained on this; we also try the average of all five models.
+\end{enumerate}
+There is a trap in step 2. If the text model is trained on a product and then predicts that same product, it is
+over-confident, and the tree model learns to trust it too much. To avoid this we use \emph{out-of-fold} predictions: we
+split the training set into five group folds, train the text model on four, predict the fifth, and repeat. Every training
+product therefore gets text probabilities from a model that never saw it.
+
+\section{Model setup and tuning}
+All required models are tuned on the 200,000-product training set with 3-fold group cross-validation. The feature
+builder is fitted inside each fold, so no information leaks from the held-out fold into the features.
+
+\subsection{Decision tree: depth and pruning}
+\textbf{Depth.} Cross-validated macro F1 by maximum depth was 8: 0.8619, 12: 0.8801, 16: 0.8823, 22: 0.8818, 28: 0.8816. The score rises quickly up to depth
+16 and then stays flat, so we chose depth 16: the shallowest tree that reaches the plateau. A deeper
+tree is bigger and less stable but no better. (With 70,000 training rows the plateau began at depth 12; more data supports
+a deeper tree.)
+
+\textbf{Pruning.} Cost-complexity pruning removes branches that add little. With strength $\alpha$ the scores were $0$: 0.8823, $1\times10^{-5}$: 0.8823, $5\times10^{-5}$: 0.8835, $1\times10^{-4}$: 0.8799, $3\times10^{-4}$: 0.8662, $1\times10^{-3}$: 0.8490.
+Light pruning ($\alpha = 5\times10^{-5}$) is best. Stronger pruning cuts useful branches: at $\alpha = 10^{-3}$ the score drops
+by 0.034. Giving the rare groups more weight (\texttt{class\_weight=balanced}) made the tree worse at
+every pruning strength, because it then predicts the rare groups too often.
+
+\textbf{Final tree.} Entropy criterion, depth 16, at least 40 products to split a node and
+10 per leaf, $\alpha = 5\times10^{-5}$; cross-validated macro F1 0.8856.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../results/required_200k/plots/08_decision_tree_depth_pruning.png}
+\caption{Decision tree: cross-validated macro F1 against depth (left) and against pruning strength (right).}\label{fig:dt}
+\end{figure}
+
+\subsection{Selected settings of the other required models}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Settings chosen by 3-fold group cross-validation on the 200,000 training products. All candidates and their scores are stored in \texttt{results/required\_200k/tuning\_details.json}.}\label{tab:tune}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{9.6cm}r}
+\toprule
+\textbf{Model} & \textbf{Selected settings} & \textbf{CV macro F1} \\
+\midrule
+Logistic regression & C=1.0, class\_weight=None & 0.8866 \\
+Random forest & n\_estimators=150, min\_samples\_split=2, min\_samples\_leaf=2, max\_features=0.2, max\_depth=20, class\_weight=None & 0.9033 \\
+AdaBoost & max\_depth=3, n\_estimators=140, learning\_rate=0.5 & 0.8678 \\
+Gradient boosting (sklearn) & n\_estimators=120, max\_depth=5, learning\_rate=0.1, max\_features=0.3 & 0.8958 \\
+XGBoost & n\_estimators=450, max\_depth=8, learning\_rate=0.08, subsample=0.85, colsample\_bytree=0.85, weight\_mode=sqrt\_balanced & 0.9130 \\
+LightGBM & n\_estimators=500, num\_leaves=127, learning\_rate=0.08, subsample=0.85, colsample\_bytree=0.9, class\_weight=None & 0.9157 \\
+CatBoost & iterations=600, depth=6, learning\_rate=0.1, auto\_class\_weights=None & 0.9005 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{PCA}
+We fitted principal component analysis (PCA) to the 278 printed-package features after
+scaling them. 117 components keep 80\% of the variance, 161 keep 90\% and
+194 keep 95\%. The first component explains only 6.9\%. The variance is spread thinly
+because most features are sparse word indicators that are only weakly related, so there is no small set of directions that
+captures the data.
+
+We compared the same logistic regression with and without PCA (keeping 95\% of the variance). With PCA the cross-validated
+macro F1 was 0.8828, without it 0.8866; on the test set
+0.8731 against 0.8770.
+PCA removes 30\% of the dimensions at a small cost in accuracy. It keeps
+the directions with the most variance, which are not necessarily the ones that separate the groups. Tree models do not
+need it, because they choose their own features.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{../results/required_200k/plots/09_pca_explained_variance.png}
+\caption{Cumulative variance kept by PCA as more components are added.}\label{fig:pca}
+\end{figure}
+
+\subsection{Choices made for our model}
+These choices were made on the validation set while developing the model on 70,000 products, and then kept fixed
+for all 200,000-product runs:
+\begin{itemize}
+\item \textbf{No class weights.} Validation macro F1 was 0.9377 without weights, 0.9369 with
+square-root weights and 0.9362 with fully balanced weights.
+\item \textbf{No label cleaning.} Removing training rows that the Cleanlab tool flags as likely mislabelled lowered
+validation macro F1 to 0.9349.
+\item \textbf{No threshold tuning.} Scaling the group probabilities to favour rare groups never improved validation
+macro F1 at 200,000 products.
+\item \textbf{Equal blend weights.} We searched for the best blend weights on the validation set, but they stayed equal.
+Macro F1 changes in steps as the weights change, so the search has nothing to follow.
+\end{itemize}
+
+\section{Results}
+All results are on the same 20,000 test products. ``Val F1'' is the validation macro F1 that we used to choose
+models. Times are in seconds on one laptop CPU; inference time is the time to predict all 20,000 test products. The full table
+with every metric for every model is in \texttt{results/ALL\_MODELS\_RESULTS.csv}.
+
+\subsection{Required benchmark}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Required benchmark: every model trained on the same 200,000 products with the 278 printed-package features.}\label{tab:req}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+\textbf{Model} & \textbf{Val F1} & \textbf{Test F1} & \textbf{Acc.} & \textbf{W-F1} & \textbf{ROC-AUC} & \textbf{Bal. acc.} & \textbf{Train s} & \textbf{Infer s} \\
+\midrule
+\textbf{LightGBM} & \textbf{0.9198} & \textbf{0.9152} & \textbf{0.9402} & \textbf{0.9403} & \textbf{0.9904} & \textbf{0.9137} & \textbf{51.0} & \textbf{1.010} \\
+Ensemble (Soft-Voting) & 0.9181 & 0.9123 & 0.9376 & 0.9380 & 0.9899 & 0.9141 & 230.7 & 1.320 \\
+XGBoost & 0.9164 & 0.9114 & 0.9355 & 0.9364 & 0.9902 & 0.9212 & 106.9 & 0.159 \\
+Random Forest (Tuned) & 0.9107 & 0.8994 & 0.9287 & 0.9290 & 0.9870 & 0.8990 & 22.0 & 0.127 \\
+CatBoost & 0.8993 & 0.8980 & 0.9277 & 0.9279 & 0.9873 & 0.8998 & 50.8 & 0.024 \\
+Gradient Boosting (sklearn) & 0.8985 & 0.8919 & 0.9217 & 0.9220 & 0.9859 & 0.8945 & 292.0 & 0.509 \\
+Logistic Regression (No PCA) & 0.8906 & 0.8770 & 0.9134 & 0.9143 & 0.9830 & 0.8861 & 7.5 & 0.026 \\
+Decision Tree (Tuned) & 0.8900 & 0.8768 & 0.9107 & 0.9115 & 0.9772 & 0.8847 & 8.0 & 0.009 \\
+PCA (95\% Var) + Logistic Regression & 0.8894 & 0.8731 & 0.9106 & 0.9114 & 0.9816 & 0.8819 & 9.7 & 0.040 \\
+AdaBoost & 0.8745 & 0.8630 & 0.8990 & 0.8998 & 0.9684 & 0.8657 & 215.1 & 0.670 \\
+Majority Baseline & 0.1976 & 0.1976 & 0.6536 & 0.5167 & 0.5000 & 0.2500 & 0.0 & 0.000 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+LightGBM has the best validation score and is our chosen required model (test macro F1 0.9152).
+The soft-voting ensemble (average of XGBoost, LightGBM, CatBoost and random forest) is close behind. AdaBoost is the weakest
+boosting method. It gives more and more weight to the examples it gets wrong, and in a dataset with noisy labels many of
+those examples are simply mislabelled.
+
+\subsection{Our model, step by step}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Our model at each stage (200,000 training products). S3: printed package only. S4: adds categories, countries and database additive tags. S5: the text model also reads all category tags. S6: adds product name, brand, labels and language. Bold: the model chosen on validation in each stage.}\label{tab:hybrid}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Stage} & \textbf{Model} & \textbf{Val F1} & \textbf{Test F1} & \textbf{Acc.} & \textbf{ROC-AUC} & \textbf{Train s} & \textbf{Infer s} \\
+\midrule
+S3 & Text-informed CatBoost & 0.9430 & 0.9434 & 0.9633 & 0.9945 & 46 & 0.01 \\
+S3 & Text-informed XGBoost & 0.9455 & 0.9428 & 0.9629 & 0.9947 & 39 & 0.10 \\
+S3 & 5-model blend & 0.9469 & 0.9428 & 0.9632 & 0.9942 & 418 & 5.12 \\
+S3 & 5-model blend + class multipliers & 0.9454 & 0.9424 & 0.9626 & 0.9942 & 418 & 5.12 \\
+\textbf{S3} & \textbf{Text-informed LightGBM} & \textbf{0.9494} & \textbf{0.9415} & \textbf{0.9625} & \textbf{0.9947} & \textbf{25} & \textbf{0.26} \\
+S3 & Text-informed MLP & 0.9410 & 0.9387 & 0.9599 & 0.9919 & 109 & 0.03 \\
+S3 & Text model (LinearSVC) & 0.9236 & 0.9216 & 0.9542 & 0.9908 & 171 & 4.72 \\
+S4 & Text-informed XGBoost & 0.9661 & 0.9685 & 0.9754 & 0.9977 & 45 & 0.13 \\
+\textbf{S4} & \textbf{Text-informed LightGBM} & \textbf{0.9678} & \textbf{0.9677} & \textbf{0.9745} & \textbf{0.9978} & \textbf{30} & \textbf{0.31} \\
+S4 & 5-model blend + class multipliers & 0.9661 & 0.9675 & 0.9746 & 0.9969 & 423 & 5.21 \\
+S4 & 5-model blend & 0.9658 & 0.9673 & 0.9744 & 0.9969 & 423 & 5.21 \\
+S4 & Text-informed MLP & 0.9653 & 0.9643 & 0.9724 & 0.9966 & 92 & 0.03 \\
+S4 & Text-informed CatBoost & 0.9621 & 0.9630 & 0.9724 & 0.9973 & 54 & 0.01 \\
+S4 & Text model (LinearSVC) & 0.9236 & 0.9216 & 0.9542 & 0.9908 & 171 & 4.72 \\
+S5 & Text-informed XGBoost & 0.9682 & 0.9692 & 0.9742 & 0.9978 & 43 & 0.10 \\
+S5 & Text-informed LightGBM & 0.9694 & 0.9691 & 0.9744 & 0.9978 & 26 & 0.27 \\
+\textbf{S5} & \textbf{5-model blend} & \textbf{0.9695} & \textbf{0.9690} & \textbf{0.9740} & \textbf{0.9974} & \textbf{411} & \textbf{5.19} \\
+S5 & 5-model blend + class multipliers & 0.9691 & 0.9689 & 0.9739 & 0.9974 & 411 & 5.19 \\
+S5 & Text-informed CatBoost & 0.9678 & 0.9682 & 0.9732 & 0.9976 & 53 & 0.02 \\
+S5 & Text-informed MLP & 0.9677 & 0.9677 & 0.9727 & 0.9970 & 76 & 0.03 \\
+S5 & Text model (LinearSVC) & 0.9589 & 0.9600 & 0.9667 & 0.9950 & 180 & 4.77 \\
+\textbf{S6} & \textbf{Text-informed LightGBM} & \textbf{0.9703} & \textbf{0.9699} & \textbf{0.9748} & \textbf{0.9978} & \textbf{30} & \textbf{0.27} \\
+S6 & Text-informed XGBoost & 0.9694 & 0.9694 & 0.9747 & 0.9978 & 47 & 0.10 \\
+S6 & 5-model blend + class multipliers & 0.9698 & 0.9692 & 0.9743 & 0.9974 & 438 & 5.20 \\
+S6 & 5-model blend & 0.9698 & 0.9688 & 0.9740 & 0.9974 & 438 & 5.20 \\
+S6 & Text-informed CatBoost & 0.9671 & 0.9680 & 0.9732 & 0.9975 & 56 & 0.02 \\
+S6 & Text-informed MLP & 0.9673 & 0.9660 & 0.9716 & 0.9968 & 92 & 0.03 \\
+S6 & Text model (LinearSVC) & 0.9589 & 0.9600 & 0.9667 & 0.9950 & 180 & 4.77 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Per-group results}
+{\small
+\begin{longtable}{lcrrrr}
+\caption{Precision, recall, F1 and one-vs-rest ROC-AUC for each NOVA group: every required model (S1) and every final-stage model (S6).}\label{tab:perclass}\\
+\toprule
+\textbf{Model} & \textbf{NOVA} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{ROC-AUC} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Model} & \textbf{NOVA} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{ROC-AUC} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+S1 LightGBM & 1 & 0.888 & 0.900 & 0.894 & 0.992 \\
+ & 2 & 0.946 & 0.908 & 0.927 & 0.997 \\
+ & 3 & 0.862 & 0.881 & 0.872 & 0.982 \\
+ & 4 & 0.970 & 0.966 & 0.968 & 0.991 \\
+S1 Ensemble (Soft-Voting) & 1 & 0.873 & 0.904 & 0.888 & 0.992 \\
+ & 2 & 0.944 & 0.911 & 0.927 & 0.997 \\
+ & 3 & 0.855 & 0.879 & 0.867 & 0.980 \\
+ & 4 & 0.972 & 0.962 & 0.967 & 0.990 \\
+S1 XGBoost & 1 & 0.865 & 0.909 & 0.886 & 0.992 \\
+ & 2 & 0.928 & 0.932 & 0.930 & 0.997 \\
+ & 3 & 0.839 & 0.892 & 0.864 & 0.981 \\
+ & 4 & 0.978 & 0.952 & 0.965 & 0.990 \\
+S1 Random Forest (Tuned) & 1 & 0.851 & 0.891 & 0.871 & 0.990 \\
+ & 2 & 0.942 & 0.894 & 0.917 & 0.996 \\
+ & 3 & 0.844 & 0.851 & 0.848 & 0.975 \\
+ & 4 & 0.965 & 0.959 & 0.962 & 0.987 \\
+S1 CatBoost & 1 & 0.856 & 0.886 & 0.871 & 0.990 \\
+ & 2 & 0.923 & 0.909 & 0.916 & 0.996 \\
+ & 3 & 0.842 & 0.846 & 0.844 & 0.976 \\
+ & 4 & 0.964 & 0.959 & 0.962 & 0.987 \\
+S1 Gradient Boosting (sklearn) & 1 & 0.851 & 0.877 & 0.864 & 0.989 \\
+ & 2 & 0.921 & 0.911 & 0.916 & 0.996 \\
+ & 3 & 0.825 & 0.836 & 0.830 & 0.972 \\
+ & 4 & 0.961 & 0.954 & 0.958 & 0.986 \\
+S1 Logistic Regression (No PCA) & 1 & 0.791 & 0.899 & 0.841 & 0.987 \\
+ & 2 & 0.913 & 0.889 & 0.901 & 0.992 \\
+ & 3 & 0.808 & 0.810 & 0.809 & 0.968 \\
+ & 4 & 0.967 & 0.947 & 0.957 & 0.985 \\
+S1 Decision Tree (Tuned) & 1 & 0.800 & 0.866 & 0.832 & 0.978 \\
+ & 2 & 0.915 & 0.915 & 0.915 & 0.985 \\
+ & 3 & 0.802 & 0.813 & 0.807 & 0.965 \\
+ & 4 & 0.962 & 0.945 & 0.953 & 0.981 \\
+S1 PCA (95\%) + logistic regression & 1 & 0.783 & 0.895 & 0.835 & 0.985 \\
+ & 2 & 0.914 & 0.887 & 0.900 & 0.992 \\
+ & 3 & 0.803 & 0.799 & 0.801 & 0.966 \\
+ & 4 & 0.965 & 0.946 & 0.956 & 0.984 \\
+S1 AdaBoost & 1 & 0.807 & 0.852 & 0.829 & 0.983 \\
+ & 2 & 0.916 & 0.876 & 0.895 & 0.993 \\
+ & 3 & 0.770 & 0.798 & 0.784 & 0.922 \\
+ & 4 & 0.952 & 0.937 & 0.944 & 0.974 \\
+S1 Majority Baseline & 1 & 0.000 & 0.000 & 0.000 & 0.500 \\
+ & 2 & 0.000 & 0.000 & 0.000 & 0.500 \\
+ & 3 & 0.000 & 0.000 & 0.000 & 0.500 \\
+ & 4 & 0.654 & 1.000 & 0.791 & 0.500 \\
+S6 Text-informed LightGBM & 1 & 0.965 & 0.958 & 0.962 & 0.998 \\
+ & 2 & 0.996 & 0.990 & 0.993 & 1.000 \\
+ & 3 & 0.947 & 0.933 & 0.940 & 0.995 \\
+ & 4 & 0.982 & 0.988 & 0.985 & 0.998 \\
+S6 Text-informed XGBoost & 1 & 0.962 & 0.957 & 0.960 & 0.999 \\
+ & 2 & 0.996 & 0.990 & 0.993 & 1.000 \\
+ & 3 & 0.948 & 0.932 & 0.940 & 0.995 \\
+ & 4 & 0.982 & 0.988 & 0.985 & 0.998 \\
+S6 5-model blend + class multipliers & 1 & 0.961 & 0.960 & 0.960 & 0.998 \\
+ & 2 & 0.997 & 0.989 & 0.993 & 1.000 \\
+ & 3 & 0.946 & 0.931 & 0.939 & 0.994 \\
+ & 4 & 0.982 & 0.987 & 0.985 & 0.997 \\
+S6 5-model blend & 1 & 0.960 & 0.960 & 0.960 & 0.998 \\
+ & 2 & 0.995 & 0.990 & 0.993 & 1.000 \\
+ & 3 & 0.947 & 0.929 & 0.938 & 0.994 \\
+ & 4 & 0.982 & 0.987 & 0.985 & 0.997 \\
+S6 Text-informed CatBoost & 1 & 0.962 & 0.955 & 0.958 & 0.998 \\
+ & 2 & 0.997 & 0.991 & 0.994 & 1.000 \\
+ & 3 & 0.944 & 0.927 & 0.935 & 0.995 \\
+ & 4 & 0.981 & 0.988 & 0.984 & 0.997 \\
+S6 Text-informed MLP & 1 & 0.950 & 0.963 & 0.956 & 0.997 \\
+ & 2 & 0.994 & 0.989 & 0.992 & 0.999 \\
+ & 3 & 0.935 & 0.931 & 0.933 & 0.994 \\
+ & 4 & 0.983 & 0.983 & 0.983 & 0.997 \\
+S6 Text model (LinearSVC) & 1 & 0.940 & 0.953 & 0.946 & 0.997 \\
+ & 2 & 0.991 & 0.989 & 0.990 & 0.999 \\
+ & 3 & 0.931 & 0.916 & 0.923 & 0.989 \\
+ & 4 & 0.979 & 0.981 & 0.980 & 0.995 \\
+\end{longtable}}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/plots/23_all_confusion_matrices.png}
+\caption{Confusion matrices for every required model (S1) and every final-stage model (S6), shown as the share of each true group. The counts are in \texttt{results/**/confusion\_matrices/}.}\label{fig:cms}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{../results/plots/24_final_confusion_matrix.png}
+\caption{Confusion matrix of the final model: counts and the share of each true group.}\label{fig:cm}
+\end{figure}
+
+\subsection{What improved the score, and is it real?}
+To check whether a gain is real or just luck in the test sample, we use a \emph{paired bootstrap}. We draw
+1,000 new test sets by sampling the product groups with replacement, score both models on each, and look at the middle 95\%
+of the differences. If that interval does not include zero, the gain is unlikely to be chance.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Paired group bootstrap (1,000 resamples) of each change.}\label{tab:boot}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Change} & \textbf{Gain in test macro F1} & \textbf{95\% interval} & \textbf{Real?} \\
+\midrule
+Hybrid architecture (S1 $\rightarrow$ S3) & +0.0263 & +0.0219 to +0.0309 & yes \\
+Categories and countries (S3 $\rightarrow$ S4) & +0.0263 & +0.0220 to +0.0308 & yes \\
+Category tags in the text model (S4 $\rightarrow$ S5) & +0.0012 & -0.0012 to +0.0036 & no \\
+Name, brand, labels, language (S5 $\rightarrow$ S6) & +0.0010 & -0.0001 to +0.0021 & marginal \\
+Training size 70k $\rightarrow$ 200k (same model) & +0.0096 & +0.0057 to +0.0133 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/plots/22_stage_progression.png}
+\caption{Left: test macro F1 of the model chosen at each stage, with 95\% intervals. Right: F1 per NOVA group.}\label{fig:stage}
+\end{figure}
+
+Two changes clearly matter: reading the ingredient list with the text model (+0.0263) and adding
+categories and countries (+0.0263, almost all of it on NOVA 1 and 2). The S6 model has the highest validation score
+(0.9703 against 0.9695 for S5), so by our rule it is the final model.
+Its gain on the test set is small and only borderline significant. The final model is a single LightGBM; it predicts 20,000
+products in 0.27\,s, about 20 times faster than the five-model blend.
+
+\subsection{Where the final model goes wrong}
+The final model makes 503 mistakes on 20,000 test products. The most common are
+true 3 predicted as 4 (190), true 4 predicted as 3 (132), true 3 predicted as 1 (54), true 1 predicted as 3 (53). Most errors sit on the border between groups 3 and 4.
+Under the labelling rules, a single marker ingredient (a flavouring, a modified starch, a glucose syrup, a protein isolate)
+moves a product from group 3 to group 4. Such words are easy to miss when they are misspelled, cut off, or written in
+another language. Many of the group 1/3 errors look like labelling mistakes (Section~\ref{sec:noise}). Group 2 is almost never
+confused once categories are used (F1 0.993).
+
+\section{Extra analysis}
+\subsection{How much of the label each kind of information recovers}
+We train the same LightGBM (settings tuned on the 200,000 products) on one kind of information at a time,
+then on combinations, and finally on the full printed package with one kind left out. For NOVA 4, precision is the share of
+predicted ultra-processed products that really are ultra-processed; recall is the share of ultra-processed products found.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{What each kind of information recovers (200,000 training products).}\label{tab:abl}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Information used} & \textbf{Features} & \textbf{Macro F1} & \textbf{NOVA 4 precision} & \textbf{NOVA 4 recall} \\
+\midrule
+E1: Nutrition Only (Raw) & 26 & 0.691 & 0.794 & 0.934 \\
+E2: Categories Only (OFF) & 62 & 0.676 & 0.784 & 0.928 \\
+E3: Ingredients Only (Raw Text) & 228 & 0.866 & 0.964 & 0.959 \\
+E4: Raw-Text Additive Rules Only & 24 & 0.582 & 0.961 & 0.900 \\
+E5: OFF-Parsed Additives Only & 35 & 0.554 & 0.926 & 0.859 \\
+E6: Metadata Only & 66 & 0.480 & 0.728 & 0.945 \\
+E7: Raw Ingredients + Raw Additive Rules & 252 & 0.871 & 0.967 & 0.964 \\
+E8: Raw-Text Packaging (Nutr + Ingr + RawAdd) & 278 & 0.915 & 0.970 & 0.966 \\
+E9: Strict Packaging (+OFF additives\_tags) & 289 & 0.924 & 0.980 & 0.972 \\
+E10: Nutrition + Categories (No Text) & 88 & 0.807 & 0.857 & 0.929 \\
+E11: Packaging + Categories + Countries & 373 & 0.958 & 0.983 & 0.974 \\
+E12: All Features (Extended Metadata) & 439 & 0.960 & 0.983 & 0.975 \\
+Raw Ablation: Minus Ingredients & 50 & 0.836 & 0.947 & 0.933 \\
+Raw Ablation: Minus Raw Additive Rules & 254 & 0.911 & 0.967 & 0.963 \\
+Raw Ablation: Minus Nutrition & 252 & 0.871 & 0.967 & 0.964 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{itemize}
+\item \textbf{The ingredient list matters most.} On its own it reaches macro F1 0.866 and finds
+95.9\% of ultra-processed products. Removing it from the full package costs the most
+(0.915 $\rightarrow$ 0.836). Removing nutrition costs less (0.871),
+and removing the E-number patterns costs almost nothing (0.911), because the ingredient text
+already contains them.
+\item \textbf{Nutrition and additives give only partial information.} Nutrition alone reaches 0.691:
+ultra-processing leaves a nutritional fingerprint, but a weak one. E-numbers alone reach 0.582.
+When a product has an E-number it is usually ultra-processed (precision 0.96),
+but many ultra-processed products have none.
+\item \textbf{Categories separate groups 1 and 2.} Categories alone reach 0.676. Added to the package
+they raise macro F1 from 0.924 to 0.958,
+mainly by telling raw foods (group 1) from culinary ingredients such as oils and sugar (group 2).
+\item \textbf{A note on recall.} The weak sources still show high NOVA 4 recall, because this LightGBM is not weighted
+and readily predicts the most common group. Their precision and macro F1 are low. Compare sources by macro F1.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/required_200k/plots/11_information_recovery_and_ablation.png}
+\caption{Left: macro F1 from each kind of information. Right: loss when one group is removed from the full printed package.}\label{fig:abl}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{../results/required_200k/plots/15_nova4_recovery_by_modality.png}
+\caption{Precision, recall and F1 for NOVA 4 by information source.}\label{fig:abl4}
+\end{figure}
+
+\subsection{Why the final model predicts what it does}
+SHAP values show how much each feature pushes a prediction up or down. We computed them for the final model on
+4,000 test products. The four text-model probabilities carry 36\%
+of the total effect, so the ingredient list, as read by the text model, is the main evidence for every group. The most
+important other features are additives tag count, has categories, ingredient comma count, has ingredients text, OFF additive e322, kw salt.
+
+The model found the labelling rules' own NOVA-4 markers without being told about them. The emulsifiers and thickeners E322
+(lecithins), E471, E412, E415 and E440 push predictions strongly towards group 4 and away from group 3. Citric acid (E330),
+which is not a marker, pushes away from group 4. A missing category list pushes strongly towards group 4; Section~\ref{sec:noise}
+explains why.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../results/plots/25_final_shap_by_class.png}
+\caption{Final model: average SHAP effect of the 20 most important features, split by NOVA group.}\label{fig:shap}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/plots/26_final_shap_beeswarm_nova4_nova3.png}
+\caption{Direction of the feature effects for NOVA 4 and NOVA 3. Each dot is one product; red means a high feature value. The text-model probabilities are left out so the other features are visible.}\label{fig:bee}
+\end{figure}
+
+\subsection{A two-dimensional view of the products}
+Figure~\ref{fig:2d} projects the test products onto two dimensions in three ways. PCA keeps only
+10.8\% of the variance and the groups overlap heavily. Linear discriminant analysis (LDA), which is
+told the groups, separates NOVA 2 clearly and places NOVA 4 in its own region, while NOVA 1 and NOVA 3 overlap and touch NOVA 4.
+This is the same pattern as in the confusion matrix. The PCA and LDA projections are learned on the training products only.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/required_200k/plots/14_2d_class_separation_pca_tsne.png}
+\caption{Test products projected with PCA, LDA and t-SNE.}\label{fig:2d}
+\end{figure}
+
+\subsection{Robustness across languages, countries and brands}
+{\small
+\begin{longtable}{llrrr}
+\caption{Macro F1 by subgroup for the printed-package model and the final model. Products without an ingredient list are only groups 1 and 2, so their macro F1 averages over those two groups.}\label{tab:rob}\\
+\toprule
+\textbf{Dimension} & \textbf{Subgroup} & \textbf{Products} & \textbf{Pack.-only F1} & \textbf{Final F1} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Dimension} & \textbf{Subgroup} & \textbf{Products} & \textbf{Pack.-only F1} & \textbf{Final F1} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Language & en & 9,249 & 0.926 & 0.972 \\
+Language & fr & 5,619 & 0.953 & 0.977 \\
+Language & de & 1,698 & 0.946 & 0.963 \\
+Language & es & 1,049 & 0.943 & 0.962 \\
+Language & it & 559 & 0.941 & 0.954 \\
+Language & other & 1,826 & 0.896 & 0.945 \\
+Country & united-states & 6,490 & 0.921 & 0.976 \\
+Country & france & 5,588 & 0.955 & 0.977 \\
+Country & germany & 1,991 & 0.944 & 0.963 \\
+Country & spain & 872 & 0.951 & 0.970 \\
+Country & united-kingdom & 1,027 & 0.930 & 0.957 \\
+Ingredients text & present & 19,039 & 0.919 & 0.965 \\
+Ingredients text & missing & 961 & 0.909 & 0.998 \\
+Brand & seen in train & 12,605 & 0.946 & 0.969 \\
+Brand & unseen in train & 3,940 & 0.929 & 0.969 \\
+Brand & no brand & 3,455 & 0.937 & 0.973 \\
+\end{longtable}}
+
+Products from brands never seen in training score the same as known brands (0.969
+against 0.969), so the model does not memorise brands, even though brand frequency is a
+feature. Scores are lowest for Italian and for less common languages, which are rare in the training data.
+
+\subsection{What happens when information is missing?}
+We removed or damaged one kind of information for all 20,000 test products and ran them through the same code
+as the demo app.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Final model with part of the package information missing or damaged.}\label{tab:stress}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Scenario} & \textbf{Macro F1} & \textbf{Change} & \textbf{NOVA 3 F1} \\
+\midrule
+1. Intact package information & 0.9699 & +0.0000 & 0.9401 \\
+2. Nutrition table missing & 0.9682 & -0.0017 & 0.9357 \\
+3. Categories missing & 0.5877 & -0.3822 & 0.3975 \\
+4. Countries missing & 0.9689 & -0.0010 & 0.9385 \\
+5. Categories and countries missing & 0.7103 & -0.2596 & 0.5156 \\
+6. E-numbers removed (text and additive tags) & 0.9571 & -0.0128 & 0.9112 \\
+7. OCR noise (12\% characters dropped) & 0.9132 & -0.0567 & 0.8311 \\
+8. Ingredient list cut to first half & 0.7850 & -0.1849 & 0.5821 \\
+9. Ingredient list missing & 0.3682 & -0.6017 & 0.3180 \\
+10. Ingredients, categories and countries missing & 0.3197 & -0.6502 & 0.0329 \\
+11. Name, brand, labels and language missing & 0.9692 & -0.0007 & 0.9388 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Nutrition, countries, and name, brand, labels and language hardly matter once the ingredients and categories are known.
+Removing E-numbers costs only 0.013, because the ingredient text still names most additives. Dropping 12\%
+of the characters (like bad OCR) costs 0.057, and cutting the ingredient list in half costs
+0.185, because markers often sit at the end of the list. Two results stand out. Without the ingredient list,
+the model cannot recognise processed foods (0.368). Without categories it drops to 0.588, lower than the
+printed-package model, for the reason given in Section~\ref{sec:noise}. In practice, products without categories should be
+sent to the printed-package model; the demo app shows a warning for them.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../results/plots/27_final_stress_test.png}
+\caption{Final-model macro F1 when one kind of package information is missing or damaged.}\label{fig:stress}
+\end{figure}
+
+\subsection{Extra metrics, calibration and abstaining}
+NOVA groups are ordered, so mistaking group 1 for group 4 is worse than mistaking 3 for 4. We therefore also report a
+\emph{severe error rate}: the share of predictions that are two or more groups away from the truth. For the final model it is
+0.89\%. We also report quadratic weighted kappa (0.967), which also penalises distant
+mistakes more, and the \emph{expected calibration error} (0.0157), the average gap between the model's confidence and its
+real accuracy.
+
+The final LightGBM is over-confident: it is at least 99\% sure for 92\% of products, while the five-model
+blend is that sure for 66\%. The blend is much better calibrated (error 0.0047). So if the system
+may hand difficult products to a person, the blend's confidence is the better guide. When the blend answers only products where
+it is at least 90\% sure, it answers 92.5\% of them with 99.18\% accuracy; at 99\% it
+answers 66.0\% with 99.88\% accuracy. Our recommendation: predict with the LightGBM
+and use the blend's confidence to decide when to ask a person.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Accuracy when the model only answers products it is confident about.}\label{tab:abst}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Confidence at least} & \textbf{Products answered (\%)} & \textbf{Accuracy} & \textbf{Macro F1} \\
+\midrule
+text-informed LightGBM (final) & 0.00 & 100.0 & 0.9748 & 0.9699 \\
+text-informed LightGBM (final) & 0.90 & 97.2 & 0.9850 & 0.9813 \\
+text-informed LightGBM (final) & 0.95 & 96.0 & 0.9881 & 0.9849 \\
+text-informed LightGBM (final) & 0.99 & 92.4 & 0.9927 & 0.9904 \\
+5-model blend & 0.00 & 100.0 & 0.9740 & 0.9688 \\
+5-model blend & 0.90 & 92.5 & 0.9918 & 0.9894 \\
+5-model blend & 0.95 & 86.8 & 0.9948 & 0.9927 \\
+5-model blend & 0.99 & 66.0 & 0.9988 & 0.9973 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/plots/28_final_calibration_abstention.png}
+\caption{Left: calibration (a perfect model lies on the diagonal). Right: accuracy against the share of products answered.}\label{fig:cal}
+\end{figure}
+
+\subsection{How much of the remaining error is wrong labels?}\label{sec:noise}
+Three separate measurements suggest that a large part of the remaining 2.5\% error is in
+the labels, not in the model.
+\begin{enumerate}
+\item In the raw data, 21,701 groups of products have exactly the same name and ingredient list.
+In 469 of them (2.2\%) the products
+have different NOVA labels: the same input, different answers.
+\item In the cleaned data, 1.1\% of products in near-duplicate groups disagree
+with the majority label of their own group.
+\item 292 of the final model's 503 test errors (58\%)
+are made with at least 90\% confidence (partly because the LightGBM is over-confident).
+\end{enumerate}
+We checked by hand all 40 English errors made with at least 95\% confidence and with a short ingredient list
+(\texttt{results/label\_noise\_examples.csv} gives our reason for each). In 24 of them the model's
+answer fits the NOVA definition better than the label, 11 are unclear, and in 5 the label
+is probably right. Typical cases: salsa, sliced potatoes, salted pistachios, salted peanut butter and a potato tortilla are labelled
+group 1 even though salt or oil is added, which makes them group 3. Tonic water and hot chocolate with flavourings, a caffè latte
+with carrageenan and wasabi peas with artificial colours are labelled group 3 even though these ingredients make them group 4.
+Where the label is right, the model usually missed an extracted protein such as wheat gluten or added milk protein.
+
+\textbf{A shortcut in the labels.} Every product without categories is labelled NOVA 4: 11.2\% of the training products and
+11.3\% of the test products, all of them group 4. The labelling rules seem to need a category to assign groups 1 to 3,
+while one marker ingredient is enough for group 4. The model learns this shortcut, which explains the drop when categories are
+removed (Section~9.5). The shortcut does not explain the benefit of categories: on the 17,734 test products that do have
+categories, macro F1 still rises from 0.9415 (printed package) to 0.9691 (final model).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/plots/29_label_noise.png}
+\caption{Left: confidence of correct and wrong predictions. Right: the most common confident disagreements with the label.}\label{fig:noise}
+\end{figure}
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{The labels come from rules.} We learn Open Food Facts' NOVA rules as applied to volunteer-entered data, not
+the judgement of nutrition experts. A high score means the rules can be learned from package data, not that the model
+understands food processing. Wrong labels limit the best possible score.
+\item \textbf{Categories are close to the label.} The rules use categories for groups 1 and 2, so part of the gain from
+categories repeats the rules. The printed-package result (0.9415) is the better estimate of what the package text
+alone supports, which is why we report both.
+\item \textbf{Size of the test set.} All headline numbers are on 20,000 products. The 95\% interval of the final score is about
+$\pm 0.003$, so smaller differences should not be over-read.
+\item \textbf{Training size.} We used 200,000 of the 754,073 training products to keep run times manageable on a laptop. Scores
+were still rising (+0.010 from 70,000 to 200,000 for our model, +0.016 for the required LightGBM), so the full set would
+probably help a little.
+\item \textbf{Languages.} Scores are lower for languages that are rare in the data.
+\item \textbf{Missing ingredients or categories.} Without an ingredient list the model cannot detect processed foods; without
+categories it falls back to predicting group 4.
+\item \textbf{Explanations.} SHAP explains the final LightGBM; the text model inside it is explained only through its four
+probabilities.
+\end{itemize}
+
+\section{Reproducibility}
+All code is in the project repository, with the environment in \texttt{requirements.txt} (Python 3.14, random seed 2026).
+The \texttt{README.md} lists the run order: load and filter the data, explore it, clean and split it, build features, develop
+on 70,000 products, run the required benchmark and the information-source analysis on 200,000 products
+(\texttt{run\_required\_200k.py}), train our model in its stages (\texttt{run\_v2\_200k.py}), combine the results, compute the
+bootstrap intervals and the final-model analyses, and build this report (\texttt{make\_latex\_report.py}). Thirty automated tests
+check the splits, leakage, metrics and result files. A Streamlit app (\texttt{app.py}) predicts any product with the final model and
+reproduces the reported test predictions exactly.
+
+\begin{thebibliography}{9}
+\bibitem{off} Open Food Facts. Product database (\texttt{food.parquet}), Hugging Face dataset \texttt{openfoodfacts/product-database}.
+\url{https://huggingface.co/datasets/openfoodfacts/product-database}. Downloaded 28 November 2026. Open Database License.
+\bibitem{nova} C. A. Monteiro et al. Ultra-processed foods: what they are and how to identify them.
+\emph{Public Health Nutrition}, 22(5):936--941, 2019.
+\bibitem{sklearn} F. Pedregosa et al. Scikit-learn: machine learning in Python. \emph{Journal of Machine Learning Research}, 12:2825--2830, 2011.
+\bibitem{xgb} T. Chen and C. Guestrin. XGBoost: a scalable tree boosting system. In \emph{Proceedings of KDD}, 2016.
+\bibitem{lgbm} G. Ke et al. LightGBM: a highly efficient gradient boosting decision tree. In \emph{Advances in NeurIPS}, 2017.
+\bibitem{cb} L. Prokhorenkova et al. CatBoost: unbiased boosting with categorical features. In \emph{Advances in NeurIPS}, 2018.
+\bibitem{shap} S. M. Lundberg and S.-I. Lee. A unified approach to interpreting model predictions. In \emph{Advances in NeurIPS}, 2017.
+\end{thebibliography}
+
+\appendix
+\section{Effect of training size (70,000 products)}
+During development we trained the same models on 70,000 products, using the same validation and test sets. They
+appear here only to show what more training data does; every result in the main text uses 200,000 products.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Required models trained on 70,000 and on 200,000 products.}\label{tab:size}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Required model} & \textbf{Test F1, 70k} & \textbf{Test F1, 200k} & \textbf{Gain} \\
+\midrule
+LightGBM & 0.8994 & 0.9152 & +0.0158 \\
+Ensemble (Soft-Voting) & 0.9013 & 0.9123 & +0.0111 \\
+XGBoost & 0.9036 & 0.9114 & +0.0078 \\
+Random Forest (Tuned) & 0.8931 & 0.8994 & +0.0064 \\
+CatBoost & 0.8928 & 0.8980 & +0.0052 \\
+Gradient Boosting (sklearn) & 0.8810 & 0.8919 & +0.0109 \\
+Logistic Regression (No PCA) & 0.8716 & 0.8770 & +0.0054 \\
+Decision Tree (Tuned) & 0.8677 & 0.8768 & +0.0091 \\
+PCA (95\% Var) + Logistic Regression & 0.8694 & 0.8731 & +0.0037 \\
+AdaBoost & 0.8591 & 0.8630 & +0.0039 \\
+Majority Baseline & 0.1976 & 0.1976 & +0.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every required model improves with more data. Our printed-package model improves from
+0.9318 to 0.9415
+(+0.0096, 95\% interval +0.0057 to +0.0133).
+
+\end{document}

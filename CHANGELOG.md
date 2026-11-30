@@ -2,6 +2,17 @@
 
 All notable changes and optimization milestones for this project are documented in this file.
 
+## [V3.3.0] - 2026-11-30 — LaTeX report in plain English
+
+### Changed
+- The report is now written in LaTeX (`report/Final_Report.tex`, built by `make_latex_report.py` / `run_stage9_report.py`)
+  in plain, everyday English: short sentences, terms explained on first use. All numbers are read from the result files.
+- Adds a contents page, a team title page, references, exact cleaning counts (7 database-computed columns dropped,
+  35,074 impossible nutrition values set to missing), and the 70k scale reference as an appendix.
+
+### Removed
+- The old fpdf report generator (`src/report_generator.py`); it remains in the git history.
+
 ## [V3.2.1] - 2026-11-30 — Repository cleanup
 
 ### Removed

@@ -24,3 +24,12 @@ VIVA_QUESTIONS.md
 CHEATSHEET.md
 PROJECT_FLOW.md
 TWO_DAY_STUDY_PLAN.md
+
+# LaTeX build files (the .tex source and the PDF are kept)
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz

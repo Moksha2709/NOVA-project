@@ -9,7 +9,7 @@ Predict a packaged food's **NOVA processing group (1–4)** from the information
 - **Ranking metric:** macro-averaged F1 on the untouched test set (`test_bench`, 20,000 products, group-disjoint from training).
 - **Selection rule:** every choice (features, hyperparameters, blend weights, final model) is made on the validation set
   (`val_bench`, 10,000); the test set is only reported.
-- **Report:** [`Final_Report.pdf`](Final_Report.pdf) · **All results:** [`results/ALL_MODELS_RESULTS.csv`](results/ALL_MODELS_RESULTS.csv)
+- **Report:** [`Final_Report.pdf`](Final_Report.pdf) (LaTeX source: [`report/Final_Report.tex`](report/Final_Report.tex)) · **All results:** [`results/ALL_MODELS_RESULTS.csv`](results/ALL_MODELS_RESULTS.csv)
 
 **Team**
 
@@ -115,6 +115,7 @@ without categories the model leans to NOVA 4 (the app shows a warning).
 
 - Python **3.14** (tested on 3.14.4, Windows 11, CPU only; i7-14650HX, 16 GB+ RAM recommended for the 200k runs).
 - `pip install -r requirements.txt`
+- A LaTeX installation with `pdflatex` and `latexmk` (TinyTeX, TeX Live or MiKTeX) to build the report.
 - Tested versions: numpy 2.4.4, pandas 3.0.6, scikit-learn 1.9.1, lightgbm 4.7.0, xgboost 3.4.1, catboost 1.2.10,
   torch 2.13.0 (CPU), shap 0.54.1, cleanlab 2.9.0, optuna 5.1.0.
 - Seed: 2026 everywhere.
@@ -153,7 +154,7 @@ python run_final_bootstrap.py         # results/final_bootstrap_ci.csv
 python run_final_robustness.py        # results/final_robustness_subgroups.csv
 python run_final_analysis.py          # final-model SHAP, stress test, calibration/abstention, label noise (plots 25-29)
 python make_final_plots.py            # figures 22-24
-python run_stage9_report.py           # Final_Report.pdf
+python run_stage9_report.py           # LaTeX report: report/Final_Report.tex -> Final_Report.pdf (needs pdflatex)
 python build_notebooks.py             # notebooks/ (results walkthroughs, executed)
 
 # 6. Tests (leakage, split disjointness, metric correctness, result completeness)
@@ -176,7 +177,8 @@ src/hybrid_pipeline.py          TF-IDF text builder, enhanced structured extract
 src/models.py                   required benchmark: tuning, PCA analysis, evaluation
 src/evaluation.py               all metrics (incl. ECE, severe-error rate SCER)
 src/extra_analysis.py           ablation, SHAP, 2D projections, robustness
-src/report_generator.py         builds Final_Report.pdf from saved results
+make_latex_report.py            writes report/Final_Report.tex from saved results and compiles it
+report/                         LaTeX source (Final_Report.tex) and compiled PDF
 results/                        metrics, confusion matrices, plots, bootstrap CIs, robustness tables
 tests/                          27 pytest tests (leakage, splits, metrics, result completeness)
 ```
