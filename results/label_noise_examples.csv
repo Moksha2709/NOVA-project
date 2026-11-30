@@ -1,0 +1,42 @@
+product_name,ingredients_text,label,predicted,confidence,team_assessment,reason
+semoule au lait de coco vegan,"Lait de coco 73,2% (extrait de noix de coco, eau) sucre-eau - semoule de blé dur 5,8%.",1,3,0.9913131508642856,model fits NOVA definition better,sugar added -> at least 3
+"Winco foods, sliced potatoes","Potatoes, water salt, calcium chloride.",1,3,0.9997399253839434,model fits NOVA definition better,salt added -> at least 3
+"Hawaii's, Diamond Head Delights Mango Slices","Mango slices, low sugar.",1,3,0.9992371327747204,model fits NOVA definition better,sugar added (low sugar) -> 3
+"Medium Salsa Taquera, Medium","Tomatoes, Green Tomatoes, Water, Chiles, Salt Garlic, Oregano.",1,3,0.9998518500479056,model fits NOVA definition better,salt added -> 3
+Roselo Pistachio,"<span class=""allergen"">Pistachio Nuts</span> (98%), lodized Salt (2%)",1,3,0.9969047714785024,model fits NOVA definition better,salt added -> 3
+Dried Apple Slices,"Dried Apple 99.75%, Preservative 220 (Sulphites).",1,3,0.9863109732352092,ambiguous,preservative (sulphites) on dried fruit
+Tortilla,"potato, egg onions sunflower oil salt olive oil",1,3,0.999926542425689,model fits NOVA definition better,oil and salt added -> 3
+Multigrain Thin Rice Cakes,"BROWN RICE, MILLET GRAIN, BUCKWHEAT GRAIN, CORN, SESAME SALT.",1,3,0.9982195394051826,model fits NOVA definition better,salt added -> 3
+Shrestha Papad,"Urad Dal Flour, Moong Dal Flour, Water, lodized Salt, Black - Pepper, Papad Khar, Edible Oil, Asafoetida & Others Spices.",1,3,0.9986933483373448,model fits NOVA definition better,salt and oil added -> 3
+Salted natural peanut butter,Peanuts (99.5%) and natural salt (0.5%),1,3,0.9941880493966658,model fits NOVA definition better,salt added -> 3
+Full cream milk powder,"milk (99.5%)
+Emulsifier 322 (soy)",1,4,0.954578551558916,model fits NOVA definition better,emulsifier E322 is a NOVA-4 marker
+"Meijer, naturals, fruit squeezies, sour grape","Apples, clarified pineapple juice concentrate, natural sour grape flavor, ascorbic acid (vitamin c) to protect color, tartaric acid, citric acid.",1,4,0.995296757065243,model fits NOVA definition better,natural flavor is a NOVA-4 marker
+"Bolthouse farms, kids, fruit puree blend tubes, banana, mango, pineapple, apple & pear, banana, mango, pineapple, apple & pear","Apple puree, mango puree, banana puree, pear puree, pineapple puree, organic corn starch .",3,1,0.9953504659218768,ambiguous,fruit puree with added corn starch
+1% Lowfat Milk,"Lowfat milk, vitamin a palmitate, vitamin d3, live lactobacillus acidophilus and bifidus cultures.",3,1,0.9993229632041604,ambiguous,milk with added vitamins and cultures
+organic tamari & ginger,"Organic soybeans (92%), tamari (7%), ginger (1%), water, sesame oil, rhizopus cultures.",3,1,0.9850061731206976,label probably right,fermented soy with tamari and oil -> 3 is defensible
+Texas Choice Grapefruit,"**coated with a food grade vegetable-beeswax and/or lac-resin-based wax or resin, to maintain freshness**",3,1,0.9776842516959396,ambiguous,fresh fruit with wax coating
+Organic coconut charcoal lemonade,"Reverse osmosis water (chlorine & fluoride free), activated coconut charcoal, juice from: organic lemon; organic maple syrup",3,1,0.9534551043971607,ambiguous,ingredient list truncated
+Organic Almond Butter,"organic almonds, organic almond oil",3,1,0.9943345032308396,label probably right,almonds + added almond oil -> 3
+Griego,"leche descremada pasteurizada líquida, azúcar, sólidos lácteos, concentrado de proteínas, sustancias conservantes sin 202 y sin 211 y cultivos lácticos.",3,4,0.9597172890912964,model fits NOVA definition better,protein concentrate is a NOVA-4 marker
+original Tonic Water,"eau gazéifiée, sucre, acidifiant: acide citrique; arôme naturel quinine)",3,4,0.9989872255300746,model fits NOVA definition better,flavouring is a NOVA-4 marker
+Hot chocolate,"*+sugar, *+cocoa processed with alkali, and natural flavor.",3,4,0.9985029088875994,model fits NOVA definition better,natural flavor is a NOVA-4 marker
+Caffè Latte Expresso,"77% Part Skimmed Milk, 18% Freshly Prepared Arabica Coffee, Sugar, Stabilizer (E339), Carrageenan Thickener",3,4,0.9961822236314032,model fits NOVA definition better,carrageenan thickener is a NOVA-4 marker
+Ginger chews with coffee,"Sucrose, ginger, tapioca starch, coffee flavor.",3,4,0.9711726165829476,model fits NOVA definition better,coffee flavor is a NOVA-4 marker
+Wasabi peas,"Peas(peas, palm oil, sea salt, fd&c blue #1 and yellow #5) wasabi paste (sugar, cornstarch, and <span class=""allergen"">mustard</span>).",3,4,0.9863348665136192,model fits NOVA definition better,artificial colours are NOVA-4 markers
+Mango & Passion Fruit Meringues,"chicory root fiber, passion fruit, cage-free egg whites, mango, turmeric, monk fruit extract",3,4,0.9713761077487972,model fits NOVA definition better,chicory fiber + sweetener extract are NOVA-4 markers
+"Chobani Coffee Creamer, Zero Sugar, Salted Caramel","MILK, CREAM, ALLULOSE, CONTAINS LESS THAN 2% OF: NATURAL FLAVORS, LACTASE, STEVIA EXTRACT, SEA SALT, ADDS A DIETARILY INSIGNIFICANT AMOUNT OF SUGAR",3,4,0.9983987202337272,model fits NOVA definition better,flavors and stevia are NOVA-4 markers
+Parmesan Cheese,"PARMESAN CHEESE (CULTURED PART-SKIM MILK, SALT, ENZYMES), CELLULOSE POWDER (ADDED TO PREVENT CAKING), POTASSIUM SORBATE (TO PROTECT FLAVOR).",3,4,0.9898331022126056,ambiguous,cellulose anti-caking agent
+Parmesan Cheese Grated,"PARMESAN CHEESE (CULTURED PART-SKIM MILK, SALT, ENZYMES), CELLULOSE POWDER (ADDED TO PREVENT CAKING), POTASSIUM SORBATE (TO PROTECT FLAVOR).",3,4,0.9904981936286246,ambiguous,cellulose anti-caking agent
+,"ngredients: Corn Grits, High Oleic Sunflower Oil, Sweet Chili Flavor, Mineral Premix (Calcium, Magnesium, Zinc, Iron).",3,4,0.9734739420157386,model fits NOVA definition better,flavouring is a NOVA-4 marker
+Vital Wheat Gluten,Vital wheat gluten,4,1,0.9940135197370208,label probably right,gluten is an extracted protein (NOVA-4 marker)
+Whole Potatoes,"potato (63%), water, antioxidant (ascorbic acid), firming agent (calcium chloride).",4,1,0.9824576700628984,ambiguous,canned potato with antioxidant and firming agent
+"100% Juice, Ruby Red Grapefruit","Ruby red grapefruit juice from concentrate (filtered water, ruby red grapefruit juice concentrate), ascorbic acid (vitamin c), red #40.",4,1,0.995432163645775,model fits NOVA definition better,juice with vitamin C is not ultra-processed
+Organic Apples,"Organic apples ( apples, ascorbic acid and calcium carbonate [to maintain freshness and color])",4,1,0.9980535721566244,model fits NOVA definition better,sliced apples with anti-browning agents are not ultra-processed
+"Curry Seasoning, Blend","Cumin, turmeric, coriander, chile pepper, mustard, cardamom, ginger, cloves, nutmeg, red pepper, cinnamon, black pepper, saffron",4,1,0.9579478133899776,ambiguous,"spice blend, list truncated"
+Low Fat Protein Milk,"_Milk_, _Milk_ Protein",4,1,0.9943860748216644,label probably right,added milk protein is a NOVA-4 marker
+Truffle extra virgin olive oil flavored,"Extra virgin olive oil, dehydrated truffle, flavor.",4,2,0.9570432309123388,label probably right,flavor added to oil is a NOVA-4 marker
+,"Lentil (Urid) Flour, Rice Flour, Salt, Calcium BiCarbonate, Coconut oil.",4,3,0.9995611772016236,model fits NOVA definition better,no NOVA-4 marker; flours + salt + oil -> 3
+Micro IPA,"WATER, _BARLEY_, _OATS_, _WHEAT_, _RYE_, LACTOSE(_MILK_), HOPS, YEAST, CITRUS ZEST",4,3,0.9727951425154032,ambiguous,beer with lactose
+Shish Kabob Seasoning,"Granulated onions, salt, garlic, sumac, citric acid, black pepper, saffron.",4,3,0.9958271161676244,model fits NOVA definition better,no NOVA-4 marker; spices + salt -> 3
+100% pure sheep's milk crumbles,"Pasteurized sheep's milk, salt, cheese cultures, cellulose powder added to prevent caking, enzymes, natamycin (natural mold inhibitor).",4,3,0.9903300663830226,ambiguous,"cellulose anti-caking agent, natamycin"

@@ -66,8 +66,9 @@ def prepare_products(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 class NovaPredictor:
-    """Final S5 text-informed LightGBM: text model (ingredients TF-IDF + category/country tags, calibrated LinearSVC)
-    -> its 4 class probabilities are appended to the structured features -> LightGBM."""
+    """Final S6 text-informed LightGBM: text model (ingredients TF-IDF + category/country tags, calibrated LinearSVC)
+    -> its 4 class probabilities are appended to the structured features (package, categories, countries, name, brand,
+    labels, language) -> LightGBM."""
 
     def __init__(self, path: Path = MODEL_PATH) -> None:
         b = joblib.load(path)

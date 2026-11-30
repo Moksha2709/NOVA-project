@@ -1,7 +1,7 @@
 {
-  "model": "S5 Text-Informed LightGBM (200k, packaging_plus_category + text tags)",
+  "model": "S6 Text-Informed LightGBM (200k, extended_metadata + text tags)",
   "train_rows": 200000,
   "seed": 2026,
-  "test_macro_f1_app_path": 0.9691,
-  "agreement_with_recorded_S5_predictions": 1.0
+  "test_macro_f1_app_path": 0.9699,
+  "agreement_with_recorded_predictions": 1.0
 }

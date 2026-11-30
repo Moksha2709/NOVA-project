@@ -42,3 +42,10 @@
 | S5 Hybrid, +category/country +tag-text (200k) | Text-Informed CatBoost | 200000 | 0.9678 | 0.9682 | 0.9732 | 0.9732 | 0.9976 | 0.959 | 0.9943 | 0.9353 | 0.9842 | 52.9 | 0.02 |  |
 | S5 Hybrid, +category/country +tag-text (200k) | Text-Informed PyTorch MLP | 200000 | 0.9677 | 0.9677 | 0.9727 | 0.9727 | 0.997 | 0.9582 | 0.993 | 0.9361 | 0.9834 | 76.3 | 0.03 |  |
 | S5 Hybrid, +category/country +tag-text (200k) | Branch A Text (Word+Char Calibrated LinearSVC) | 200000 | 0.9589 | 0.96 | 0.9667 | 0.9666 | 0.995 | 0.9463 | 0.9904 | 0.9233 | 0.98 | 180.4 | 4.77 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Text-Informed LightGBM | 200000 | 0.9703 | 0.9699 | 0.9748 | 0.9748 | 0.9978 | 0.9615 | 0.993 | 0.9401 | 0.985 | 30.3 | 0.27 | YES |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Text-Informed XGBoost | 200000 | 0.9694 | 0.9694 | 0.9747 | 0.9746 | 0.9978 | 0.9597 | 0.993 | 0.9396 | 0.9852 | 46.9 | 0.1 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Hybrid 5-Model Blend + ClassMultipliers | 200000 | 0.9698 | 0.9692 | 0.9743 | 0.9742 | 0.9974 | 0.9602 | 0.9934 | 0.9386 | 0.9848 | 438.1 | 5.2 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Hybrid 5-Model Blend | 200000 | 0.9698 | 0.9688 | 0.974 | 0.9739 | 0.9974 | 0.96 | 0.9925 | 0.9379 | 0.9846 | 438.1 | 5.2 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Text-Informed CatBoost | 200000 | 0.9671 | 0.968 | 0.9732 | 0.9732 | 0.9975 | 0.9583 | 0.9943 | 0.9353 | 0.9843 | 55.6 | 0.02 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Text-Informed PyTorch MLP | 200000 | 0.9673 | 0.966 | 0.9716 | 0.9716 | 0.9968 | 0.9564 | 0.9917 | 0.9327 | 0.9832 | 92.0 | 0.03 |  |
+| S6 Hybrid, S5 + name/brand/labels/language (200k) | Branch A Text (Word+Char Calibrated LinearSVC) | 200000 | 0.9589 | 0.96 | 0.9667 | 0.9666 | 0.995 | 0.9463 | 0.9904 | 0.9233 | 0.98 | 180.4 | 4.77 |  |

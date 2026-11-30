@@ -77,7 +77,8 @@ def main() -> None:
     (out_dir / "confusion_matrices").mkdir(parents=True, exist_ok=True)
     ckpt_text = out_dir / "ckpt_text_branch.npz"
     if args.reuse_text_ckpt and not ckpt_text.exists():
-        assert not args.text_tags, "cannot reuse a plain-text checkpoint for a text+tags run"
+        # the checkpoint's text model must match: a text+tags run can only reuse a text+tags checkpoint and vice versa
+        assert args.text_tags == ("texttags" in str(args.reuse_text_ckpt)), "text-model checkpoint does not match --text-tags"
         shutil.copy(args.reuse_text_ckpt, ckpt_text)
     t_all = time.perf_counter()
     log(f"feature_mode={args.feature_mode} | text_tags={args.text_tags} | out={out_dir}")

@@ -46,6 +46,7 @@ def main() -> None:
         "S4 200k +category: Text-Informed LightGBM": load("v2_200k_packaging_plus_category/test_predictions_and_probas.npz", "p_lgbm_test"),
         "S5 200k +category+tag-text: 5-Model Blend": load("v2_200k_packaging_plus_category_texttags/test_predictions_and_probas.npz", "p_blend_test"),
         "S5 200k +category+tag-text: Text-Informed LightGBM": load("v2_200k_packaging_plus_category_texttags/test_predictions_and_probas.npz", "p_lgbm_test"),
+        "S6 200k +name/brand/labels/lang: Text-Informed LightGBM (FINAL)": load("v2_200k_extended_metadata_texttags/test_predictions_and_probas.npz", "p_lgbm_test"),
     }
     names = list(models)
     preds = np.stack([models[n] for n in names])
@@ -63,9 +64,10 @@ def main() -> None:
     for i, n in enumerate(names):
         row = {"model": n, "test_macro_f1": point[i],
                "ci95_low": np.percentile(boot[:, i], 2.5), "ci95_high": np.percentile(boot[:, i], 97.5)}
-        if i > 0:  # paired delta vs the previous stage
-            d = boot[:, i] - boot[:, i - 1]
-            row.update({"compared_to": names[i - 1], "delta": point[i] - point[i - 1],
+        ref = names.index("S5 200k +category+tag-text: 5-Model Blend") if n.startswith("S6") else i - 1
+        if i > 0:  # paired delta vs the previous stage's selected model
+            d = boot[:, i] - boot[:, ref]
+            row.update({"compared_to": names[ref], "delta": point[i] - point[ref],
                         "delta_ci95_low": np.percentile(d, 2.5), "delta_ci95_high": np.percentile(d, 97.5),
                         "p_value_one_sided": float(np.mean(d <= 0))})
         rows.append(row)

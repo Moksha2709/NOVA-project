@@ -172,15 +172,20 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     boot = pd.read_csv(R / "final_bootstrap_ci.csv")
     abl = pd.read_csv(R / "ablation_results.csv")
     rob = pd.read_csv(R / "final_robustness_subgroups.csv")
-    miss = pd.read_csv(R / "v2_experiments/simulated_missingness_robustness.csv")
-    absn = pd.read_csv(R / "v2_experiments/abstention_coverage.csv")
+    miss = pd.read_csv(R / "final_stress_test.csv")
+    absn = pd.read_csv(R / "final_abstention.csv")
+    shap_imp = pd.read_csv(R / "final_shap_importance.csv")
+    shap_sum = js(R / "final_shap_summary.json")
+    noise = js(R / "label_noise_summary.json")
+    noise_ex = pd.read_csv(R / "label_noise_examples.csv")
     imb = pd.read_csv(R / "imbalance_comparison.csv")
     explog = pd.read_csv(R / "v2_experiments/experiment_log_bench.csv")
-    final_cm = pd.read_csv(R / "v2_200k_packaging_plus_category_texttags/confusion_matrices/hybrid_5-model_blend_cm.csv", index_col=0).to_numpy()
+    final_cm = pd.read_csv(R / "v2_200k_extended_metadata_texttags/confusion_matrices/text-informed_lightgbm_cm.csv", index_col=0).to_numpy()
     plots = R / "plots"
 
     _row = lambda st, mdl: allr[allr["stage"].str.startswith(st) & (allr["model"] == mdl)].iloc[0].to_dict()  # noqa: E731
-    fm = _row("S5", "Hybrid 5-Model Blend")
+    fm = _row("S6", "Text-Informed LightGBM")
+    fbl = _row("S6", "Hybrid 5-Model Blend")
     po = _row("S3", "Text-Informed LightGBM")
     rb = _row("S1", "Ensemble (Soft-Voting)")
     mb = _row("S1", "Majority Baseline")
@@ -226,18 +231,20 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
         ["Majority-class baseline", _f(mb["macro_f1"]), _f(mb["accuracy"]), _f(mb["weighted_f1"]), _f(mb["roc_auc_ovr_macro"])],
         ["Best required benchmark model (S1, 70k)", _f(rb["macro_f1"]), _f(rb["accuracy"]), _f(rb["weighted_f1"]), _f(rb["roc_auc_ovr_macro"])],
         ["Packaging-only hybrid (S3, 200k)", _f(po["macro_f1"]), _f(po["accuracy"]), _f(po["weighted_f1"]), _f(po["roc_auc_ovr_macro"])],
-        ["FINAL: + category & country (S5, 200k)", _f(fm["macro_f1"]), _f(fm["accuracy"]), _f(fm["weighted_f1"]), _f(fm["roc_auc_ovr_macro"])],
+        ["FINAL: + category, country, name, brand (S6, 200k)", _f(fm["macro_f1"]), _f(fm["accuracy"]), _f(fm["weighted_f1"]), _f(fm["roc_auc_ovr_macro"])],
     ], [70, 27, 24, 26, 30], highlight={3})
     pdf.bullet(f"{meta['final_model']['name']}, trained on 200,000 products with packaging text, nutrition, additives, "
-               f"categories and countries. Per-class test F1: NOVA1 {fm['f1_nova_1']:.3f}, NOVA2 {fm['f1_nova_2']:.3f}, "
+               f"categories, countries, product name, brand, labels and language. Per-class test F1: NOVA1 {fm['f1_nova_1']:.3f}, NOVA2 {fm['f1_nova_2']:.3f}, "
                f"NOVA3 {fm['f1_nova_3']:.3f}, NOVA4 {fm['f1_nova_4']:.3f}.", "Final model.")
     b = boot.set_index("model")
     pdf.bullet(f"Scaling training data 70k->200k: +{b.iloc[1]['delta']:.4f} macro F1 (95% CI {b.iloc[1]['delta_ci95_low']:+.4f} to "
                f"{b.iloc[1]['delta_ci95_high']:+.4f}); adding category/country: +{b.iloc[2]['delta']:.4f} "
-               f"(CI {b.iloc[2]['delta_ci95_low']:+.4f} to {b.iloc[2]['delta_ci95_high']:+.4f}). Both significant (paired group bootstrap, B=1000).",
+               f"(CI {b.iloc[2]['delta_ci95_low']:+.4f} to {b.iloc[2]['delta_ci95_high']:+.4f}). Both significant (paired group bootstrap, B=1000). "
+               f"Adding name, brand, labels and language (S6) gives a marginal +{b.iloc[-1]['delta']:.4f} "
+               f"(CI {b.iloc[-1]['delta_ci95_low']:+.4f} to {b.iloc[-1]['delta_ci95_high']:+.4f}).",
                "What moved the score.")
     pdf.bullet("Ultra-processed (NOVA 4) is recovered almost entirely from the ingredient list; nutrition alone recovers 76% of NOVA-4 products "
-               "and categories alone only 56% (Section 7.1). Categories mainly resolve NOVA 1 vs 2, which Open Food Facts itself "
+               "and categories alone only 56% (Section 8.1). Categories mainly resolve NOVA 1 vs 2, which Open Food Facts itself "
                "derives partly from categories.", "Main insight.")
     pdf.bullet("Open Food Facts product database (Hugging Face: openfoodfacts/product-database, food.parquet), downloaded 2026-11-28, "
                f"{s1['file_size_bytes'] / 1e9:.2f} GB, {s1['total_rows']:,} rows x {s1['num_columns']} columns, licence: Open Database License (ODbL) "
@@ -345,13 +352,14 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     pdf.bullet(f"Text branch: TF-IDF on the cleaned ingredient text, word 1-2-grams ({hp['branch_a_text']['builder']['word_max_features']:,}) + "
                f"character 3-5-grams ({hp['branch_a_text']['builder']['char_max_features']:,}; robust to OCR typos and to E-number spellings), "
                f"classified by a calibrated LinearSVC (C={hp['branch_a_text']['clf_params']['C']}). Chosen on validation among 9 text "
-               "configurations (logistic regression, SGD, Complement NB, LinearSVC). In S5 a bag of all category/country tags is appended.",
+               "configurations (logistic regression, SGD, Complement NB, LinearSVC). From S5 on, a bag of all category/country tags is appended.",
                "Branch A.")
     pdf.bullet("Branch B: the structured features above, plus a 48-dimension TruncatedSVD of ingredient TF-IDF and ingredient-order cues "
                "(first ingredient type, additive cue among the first three).", "Branch B.")
     pdf.bullet("The text model's 4 class probabilities are appended to Branch B as features for LightGBM, XGBoost, CatBoost and an MLP. "
                "For training rows these are 5-fold group out-of-fold predictions, so a model never sees text probabilities produced by a model "
-               "trained on the same row (no stacking leakage). A 5-model probability blend is the final candidate.", "Stacking.")
+               "trained on the same row (no stacking leakage). A 5-model probability blend is also evaluated; the final model (S6) is the "
+               "single text-informed LightGBM, chosen on validation.", "Stacking.")
 
     # ------------------------------------------------------------------ 6 setup & tuning
     pdf.section_title("6. Model Setup and Tuning")
@@ -415,7 +423,7 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
            [[r.model, _f(r.val_macro_f1), _f(r.macro_f1), _f(r.accuracy), _f(r.weighted_f1), _f(r.roc_auc_ovr_macro),
              _f(r.balanced_accuracy), _f(r.train_time_sec, 1), _f(r.inference_time_sec, 3)] for r in s1df.itertuples()],
            [54, 16, 16, 16, 16, 18, 16, 17, 17])
-    pdf.sub_title("7.2 Hybrid models (S2-S5)")
+    pdf.sub_title("7.2 Hybrid models (S2-S6)")
     hy = allr[~allr["stage"].str.startswith("S1")].reset_index(drop=True)
     hl = {i for i, r in hy.iterrows() if r["selected_by_val"] == "YES"}
     _table(pdf, ["Stage", "Model", "Val F1", "Test F1", "Acc", "W-F1", "ROC-AUC", "Train s", "Infer s"],
@@ -424,21 +432,22 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
              _f(r.train_time_sec, 1), _f(r.inference_time_sec, 2)] for r in hy.itertuples()],
            [16, 60, 15, 15, 15, 15, 17, 16, 16], highlight=hl, font=6.9)
     pdf.body_text("Highlighted = validation-selected model of each stage. S2: packaging-only, 70k. S3: packaging-only, 200k. S4: + categories, "
-                  "countries and OFF additive tags as structured features. S5: S4 + a bag of all category/country tags inside the text model. "
+                  "countries and OFF additive tags as structured features. S5: S4 + a bag of all category/country tags inside the text model. S6 (final): S5 + product name, brand frequency, labels and "
+                  "language. "
                   "TI = text-informed (structured features + out-of-fold text probabilities). Blend inference is the sum of its components.")
     pdf.sub_title("7.3 Per-class precision / recall / F1 / one-vs-rest ROC-AUC")
-    pc_models = list(s1df.itertuples()) + [r for r in hy.itertuples() if r.stage.startswith("S5")]
+    pc_models = list(s1df.itertuples()) + [r for r in hy.itertuples() if r.stage.startswith("S6")]
     pcr = []
     for r in pc_models:
-        tag = "S1 " if r.stage.startswith("S1") else "S5 "
+        tag = "S1 " if r.stage.startswith("S1") else "S6 "
         pcr.append([tag + r.model.replace("Text-Informed", "TI").replace("Hybrid ", "")] +
                    [f"{getattr(r, f'precision_nova_{c}'):.3f}/{getattr(r, f'recall_nova_{c}'):.3f}/{getattr(r, f'f1_nova_{c}'):.3f}/{getattr(r, f'roc_auc_nova_{c}'):.3f}"
                     for c in range(1, 5)])
     _table(pdf, ["Model", "NOVA 1  P/R/F1/AUC", "NOVA 2  P/R/F1/AUC", "NOVA 3  P/R/F1/AUC", "NOVA 4  P/R/F1/AUC"], pcr,
            [54, 34, 34, 34, 34], font=6.8)
-    pdf.body_text("Per-class metrics for S2-S4 models are in results/ALL_MODELS_RESULTS.csv (columns precision_/recall_/f1_/roc_auc_nova_k).")
+    pdf.body_text("Per-class metrics for S2-S5 models are in results/ALL_MODELS_RESULTS.csv (columns precision_/recall_/f1_/roc_auc_nova_k).")
     pdf.sub_title("7.4 Confusion matrices", need=150)
-    pdf.figure(plots / "23_all_confusion_matrices.png", "Figure 7: Row-normalised test confusion matrices for every required model (S1) and every final-stage model (S5). "
+    pdf.figure(plots / "23_all_confusion_matrices.png", "Figure 7: Row-normalised test confusion matrices for every required model (S1) and every final-stage model (S6). "
                "Raw-count matrices for all models: results/**/confusion_matrices/*_cm.csv.", max_w=185, max_h=135)
     pdf.figure(plots / "24_final_confusion_matrix.png", "Figure 8: Final model confusion matrix (counts and row %).", max_w=105, max_h=92)
     pdf.sub_title("7.5 What improved the score, and is it significant?")
@@ -451,8 +460,10 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     pdf.body_text(
         "Reading: the hybrid text architecture (+0.03 over the required benchmark) and more training data (+0.010) both help significantly; "
         "category/country information adds the largest single gain (+0.026), almost entirely on NOVA 1 and 2. Putting all category tags "
-        "into the text model (S5) is not significantly better than S4, and inside S5 the blend and the single text-informed LightGBM are "
-        "tied (the blend was selected by a 0.0001 validation margin; LightGBM is ~20x faster to run and an equally valid choice)."
+        "into the text model (S5) is not significantly better than S4. Adding product name, brand, labels and language (S6) raised "
+        "validation macro F1 from 0.9695 (S5 blend) to 0.9703 (S6 LightGBM), so by our rule S6 became the final model; on test the gain "
+        f"is +{b.iloc[-1]['delta']:.4f} (CI {b.iloc[-1]['delta_ci95_low']:+.4f} to {b.iloc[-1]['delta_ci95_high']:+.4f}, one-sided "
+        f"p = {b.iloc[-1]['p_value_one_sided']:.2f}) - marginal. The final model is a single LightGBM, ~20x faster than the blend."
     )
     err_pairs = sorted(((int(final_cm[i, j]), i + 1, j + 1) for i in range(4) for j in range(4) if i != j), reverse=True)[:4]
     pdf.sub_title("7.6 Where the final model fails")
@@ -486,15 +497,20 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
                "+0.026 effect is reproduced at 200k with the hybrid model (S3 -> S4).", "Categories resolve NOVA 1 vs 2.")
     pdf.figure(plots / "11_information_recovery_and_ablation.png", "Figure 10: Macro F1 recovered per information source and leave-one-group-out ablation.", max_w=170, max_h=85)
     pdf.figure(plots / "15_nova4_recovery_by_modality.png", "Figure 11: Recovery of ultra-processed (NOVA 4) products by information source.", max_w=150, max_h=80)
-    pdf.sub_title("8.2 Why the model predicts what it does (SHAP)", need=60)
-    pdf.body_text("SHAP values on the structured LightGBM (results/shap_top20_features.csv): the strongest NOVA 4 drivers are the count of "
-                  "additive cues found in the raw text and the length of the ingredient list; NOVA 2 is driven by the number of ingredients "
-                  "(culinary ingredients have one or two), missing ingredient text, a culinary keyword in the product name (oil, sugar, salt, "
-                  "butter) and protein content; NOVA 1 by salt and sugar-syrup keywords (their absence) and short lists. The single most "
-                  "important feature overall is the ingredient count. (SHAP was computed on the interpretable structured model; the final "
-                  "stacked model adds text probabilities, which are explained only indirectly.)")
-    pdf.figure(plots / "13_shap_summary_by_class.png", "Figure 12: Mean |SHAP| per feature and class.", max_w=150, max_h=95)
-    pdf.figure(plots / "13b_shap_nova4_beeswarm.png", "Figure 13: Direction of feature effects on the NOVA 4 prediction.", max_w=150, max_h=95)
+    pdf.sub_title("8.2 Why the final model predicts what it does (SHAP)", need=60)
+    top_pkg = [f for f in shap_imp["feature"] if not f.startswith("text model")][:6]
+    pdf.body_text(
+        "TreeSHAP on the final model (S6 text-informed LightGBM), 4,000 test products. The four text-model "
+        f"probabilities carry {shap_sum['text_model_share_of_total_mean_abs_shap']:.0%} of the total impact - the ingredient list, "
+        "summarised by the text model, is the main evidence for every class. The most important package features are: "
+        + ", ".join(top_pkg) + ". "
+        "The model has rediscovered Open Food Facts' own NOVA-4 markers without being told them: the emulsifiers and thickeners "
+        "E322 (lecithins), E471, E412, E415 and E440 push strongly towards NOVA 4 and away from NOVA 3, while E330 (citric acid), which "
+        "is not a marker, pushes away from NOVA 4. A missing category list ('has categories' = 0) pushes strongly towards NOVA 4 - a "
+        "shortcut explained in Section 8.7.")
+    pdf.figure(plots / "25_final_shap_by_class.png", "Figure 12: Final model - mean |SHAP| of the top 20 features, split by class.", max_w=150, max_h=110)
+    pdf.figure(plots / "26_final_shap_beeswarm_nova4_nova3.png", "Figure 13: Direction of the package-feature effects for NOVA 4 and NOVA 3 "
+               "(text-model probabilities omitted so the other features are visible). Red = high feature value.", max_w=180, max_h=95)
     pdf.sub_title("8.3 2D view of the products", need=95)
     pdf.figure(plots / "14_2d_class_separation_pca_tsne.png", "Figure 14: Test products projected with PCA, LDA (both fitted on training data) and t-SNE. PCA keeps only 10.7% of the "
                "variance and the classes overlap; the supervised LDA view separates NOVA 2 cleanly and places NOVA 4 in its own region, "
@@ -502,45 +518,97 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     pdf.sub_title("8.4 Robustness: languages, countries, unseen brands, missing ingredients (final models)")
     _table(pdf, ["Dimension", "Subgroup", "N", "Pack.-only Acc", "Pack.-only F1", "Final Acc", "Final F1"],
            [[r.dimension, r.subgroup, str(r.n), _f(r.packaging_only_S3_accuracy), _f(r.packaging_only_S3_macro_f1),
-             _f(r.final_S5_accuracy), _f(r.final_S5_macro_f1)] for r in rob.itertuples()], [32, 32, 16, 26, 26, 26, 26], font=6.9)
+             _f(r.final_S6_accuracy), _f(r.final_S6_macro_f1)] for r in rob.itertuples()], [32, 32, 16, 26, 26, 26, 26], font=6.9)
+    rb_ = rob.set_index("subgroup")
     pdf.body_text("Macro F1 per subgroup is averaged over the classes present (products without ingredients are only NOVA 1/2). Products of "
-                  "brands never seen in training score the same as known brands (0.967 vs 0.968), so the model is not memorising brands. "
+                  f"brands never seen in training score the same as known brands ({rb_.loc['unseen in train', 'final_S6_macro_f1']:.3f} vs "
+                  f"{rb_.loc['seen in train', 'final_S6_macro_f1']:.3f}), so the model is not memorising brands, even though brand frequency is a feature. "
                   "Accuracy is lowest for Italian and 'other' languages, which are rare in training - the multilingual character n-grams "
                   "limit, but do not remove, this gap.")
-    pdf.sub_title("8.5 Stress test: what if part of the package information is missing? (70k packaging-only model)")
-    _table(pdf, ["Scenario", "Acc", "Macro F1", "Change", "SCER"],
-           [[r.scenario, _f(r.accuracy), _f(r.macro_f1), f"{r.delta_macro_f1:+.4f}", _f(r.scer)] for r in miss.itertuples()],
-           [86, 22, 24, 24, 20], font=6.9)
-    pdf.body_text("Losing the nutrition table or E-numbers costs little; truncating the ingredient list to its first half costs 0.18 and OCR "
-                  "noise 0.06. Removing the ingredient list entirely collapses the model to predicting NOVA 1/2: this is correct behaviour "
-                  "for the training distribution (OFF never labels a product NOVA 3/4 without ingredients) but means the model cannot "
-                  "classify a processed product whose ingredient list was not captured.")
-    pdf.sub_title("8.6 Novel metrics: severe-error rate and abstention")
+    pdf.sub_title("8.5 Stress test: what if part of the package information is missing? (final model)")
+    pdf.body_text("Each scenario removes or corrupts one kind of information for all 20,000 test products and runs them through the same "
+                  "code path as the demo app (raw fields -> preprocessing -> features -> final LightGBM).")
+    _table(pdf, ["Scenario", "Acc", "Macro F1", "Change", "NOVA3 F1", "SCER"],
+           [[r.scenario, _f(r.accuracy), _f(r.macro_f1), f"{r.delta_macro_f1:+.4f}", _f(r.f1_nova_3), _f(r.scer)] for r in miss.itertuples()],
+           [80, 20, 22, 22, 22, 20], font=6.9)
+    ms = miss.set_index(miss["scenario"].str.split(".").str[0].astype(int))
+    pdf.body_text(f"Nutrition, country and name/brand/label/language information are almost redundant once ingredients and categories are "
+                  f"known ({ms.loc[2, 'delta_macro_f1']:+.3f}, {ms.loc[4, 'delta_macro_f1']:+.3f}, {ms.loc[11, 'delta_macro_f1']:+.3f}). Removing "
+                  f"E-numbers costs only {-ms.loc[6, 'delta_macro_f1']:.3f} because the ingredient text still names most additives. OCR noise costs "
+                  f"{-ms.loc[7, 'delta_macro_f1']:.3f} and cutting the ingredient list in half {-ms.loc[8, 'delta_macro_f1']:.3f} (markers often sit at the "
+                  f"end of the list). Two collapses are informative: without the ingredient list the model cannot recognise processed foods "
+                  f"({ms.loc[9, 'macro_f1']:.3f}), and without categories it falls to {ms.loc[3, 'macro_f1']:.3f} - worse than the packaging-only model "
+                  f"({po['macro_f1']:.4f}) - because of the 'no categories = NOVA 4' shortcut (Section 8.7). In deployment, products with no "
+                  "category should be routed to the packaging-only model; the demo app warns in this case.")
+    pdf.figure(plots / "27_final_stress_test.png", "Figure 15: Final-model macro F1 when one kind of package information is missing or corrupted.", max_w=160, max_h=80)
+
+    pdf.sub_title("8.6 Novel metrics, calibration and abstention (final models)")
+    fl = absn[absn["model"].str.contains("final")].set_index("confidence_threshold")
+    fb = absn[absn["model"].str.startswith("5-model")].set_index("confidence_threshold")
     pdf.body_text("NOVA is ordinal, so a 1<->4 mistake is worse than 3<->4. We report the Severe Classification Error Rate "
                   "SCER = share of predictions with |true - predicted| >= 2, plus quadratic weighted kappa and expected calibration error (ECE). "
-                  f"Final model: SCER {allr.query('selected_by_val==\"YES\"').iloc[-1]['scer']:.4f}, ECE "
-                  f"{allr.query('selected_by_val==\"YES\"').iloc[-1]['ece']:.4f}. If the system may abstain on low-confidence products "
-                  "(70k hybrid), accuracy rises as coverage falls:")
-    _table(pdf, ["Confidence >=", "Coverage %", "Accuracy", "Macro F1", "SCER"],
-           [[_f(r.confidence_threshold, 2), _f(r.coverage_pct, 1), _f(r.accuracy), _f(r.macro_f1), _f(r.scer)] for r in absn.itertuples()],
-           [30, 30, 30, 30, 30])
-    pdf.figure(plots / "20_calibration_abstention_scer.png", "Figure 15: Calibration, accuracy-coverage trade-off and severe-error rate under abstention.", max_w=170, max_h=80)
+                  f"Final model: SCER {fm['scer']:.4f}, QWK {fm['quadratic_weighted_kappa']:.4f}, ECE {fm['ece']:.4f}. The final LightGBM is "
+                  f"over-confident: it reports >= 99% confidence for {fl.loc[0.99, 'coverage_pct']:.0f}% of products, the 5-model blend for "
+                  f"{fb.loc[0.99, 'coverage_pct']:.0f}%, and the blend is much better calibrated (ECE {fbl['ece']:.4f}). So for abstaining on "
+                  f"uncertain products the blend is the better tool: at confidence >= 0.9 it answers {fb.loc[0.9, 'coverage_pct']:.1f}% of products "
+                  f"with {100 * fb.loc[0.9, 'accuracy']:.2f}% accuracy, and {fb.loc[0.99, 'coverage_pct']:.1f}% at >= 0.99 with "
+                  f"{100 * fb.loc[0.99, 'accuracy']:.2f}% (vs {100 * fl.loc[0.0, 'accuracy']:.2f}% for the final model on all products). "
+                  "Deployment recommendation: LightGBM for the prediction, the blend's confidence for deciding when to defer to a human.")
+    _table(pdf, ["Model", "Confidence >=", "Coverage %", "Accuracy", "Macro F1", "SCER"],
+           [[r.model, _f(r.confidence_threshold, 2), _f(r.coverage_pct, 1), _f(r.accuracy), _f(r.macro_f1), _f(r.scer)]
+            for r in absn.itertuples() if r.confidence_threshold in (0.0, 0.7, 0.9, 0.95, 0.99)], [48, 26, 26, 26, 26, 26], font=6.9)
+    pdf.figure(plots / "28_final_calibration_abstention.png", "Figure 16: Reliability diagram (left) and accuracy vs coverage when abstaining (right).", max_w=175, max_h=75)
+
+    pdf.sub_title("8.7 How much of the remaining error is label noise?", need=70)
+    pdf.body_text(
+        f"Three independent measurements suggest a large part of the remaining {noise['final_errors'] / 200:.1f}% error is in the labels, not the model. "
+        f"(1) In the raw labelled data, {noise['raw_identical_name_ingredient_groups']:,} groups of products share an identical name and "
+        f"ingredient list; {noise['raw_identical_groups_with_conflicting_labels']} of them ({noise['raw_identical_groups_conflict_rate']:.1%}) "
+        "carry conflicting NOVA labels - identical inputs, different answers. "
+        f"(2) In the cleaned data, among {noise['clean_skeleton_groups_size_ge2']:,} near-duplicate groups (same ingredient skeleton), "
+        f"{noise['clean_skeleton_groups_mixed_label_rate']:.1%} contain mixed labels and {noise['clean_rows_disagreeing_with_group_majority_rate']:.1%} "
+        "of their products disagree with their own group's majority label - a rough floor on achievable error for near-identical recipes. "
+        f"(3) {noise['final_errors_conf_ge_0.9']} of the final model's {noise['final_errors']} test errors "
+        f"({noise['final_errors_conf_ge_0.9_share']:.0%}) are made with >= 90% confidence (partly because LightGBM is over-confident, Section 8.6).")
+    nm = noise_ex["team_assessment"].value_counts()
+    pdf.body_text(
+        f"We inspected all {len(noise_ex)} English high-confidence (>= 0.95) errors with short ingredient lists "
+        "(results/label_noise_examples.csv). In "
+        f"{nm.get('model fits NOVA definition better', 0)} of them the model's group fits the NOVA definition better than the label, "
+        f"{nm.get('ambiguous', 0)} are ambiguous, and in {nm.get('label probably right', 0)} the label is probably right (each with a "
+        "reason in the file). Typical cases: salsa, sliced potatoes, salted pistachios, salted peanut butter and a potato tortilla are "
+        "labelled NOVA 1 although salt or oil is added (NOVA 3 by definition); tonic water and hot chocolate with flavourings, a caffe latte "
+        "with carrageenan and wasabi peas with artificial colours are labelled NOVA 3 although these are NOVA-4 markers. Where the label is "
+        "right, the model misses a marker it cannot see as an additive - e.g. vital wheat gluten and added milk protein (extracted proteins). "
+        "The model is often applying OFF's rule more consistently than the stored labels.")
+    nocat_share = 1 - pd.read_parquet(processed_dir / "test_bench.parquet", columns=["has_categories"])["has_categories"].mean()
+    pdf.body_text(
+        f"A labelling artefact: every product without categories is NOVA 4 (11.2% of the training data, {nocat_share:.1%} of the test set, "
+        "100% NOVA 4 in both). OFF appears to require categories to assign groups 1-3, while a single ingredient marker is enough for 4. The "
+        "category model learns this shortcut (Figure 13, 'has categories'). It does not explain the category gain: on the 17,734 test "
+        "products that have categories, macro F1 still rises from 0.9415 (packaging-only) to 0.9691 (final model). It does explain the "
+        "collapse when categories are removed (Section 8.5).")
+    pdf.figure(plots / "29_label_noise.png", "Figure 17: Confidence of correct vs wrong predictions (left) and the most frequent high-confidence disagreements with the label (right).", max_w=175, max_h=70)
 
     # ------------------------------------------------------------------ 9 limitations
     pdf.section_title("9. Limitations")
     for lead, txt in [
         ("Labels are rule-derived.", "We learn OFF's NOVA algorithm as applied to crowd-sourced, partly OCR'd data, not expert NOVA judgements. "
          "High scores mean the rule is learnable from package data, not that the model 'understands' processing; label noise caps achievable accuracy."),
-        ("Categories are close to the label.", "OFF uses categories to assign NOVA 1/2, so the +category result (0.969) partly reproduces the rule. "
+        ("Categories are close to the label.", "OFF uses categories to assign NOVA 1/2, so the +category result (0.970) partly reproduces the rule. "
          "The packaging-only result (0.942) is the better estimate of what the printed package alone supports; we report both."),
         ("Test-set scope.", "All headline numbers are on a 20,000-product group-sampled test set. Its 95% CI half-width is ~0.003; the "
          "215k full test split was used only in earlier structured-model checks."),
         ("Training scale.", "Final models use 200k of the 754k training rows for runtime/memory reasons; the learning curve was still rising "
          "(+0.010 from 70k to 200k), so the full set would likely add a little more."),
         ("Language coverage.", "Performance is lower for rare languages; the ingredient vocabulary is dominated by English and French."),
-        ("Missing ingredients.", "The model cannot detect ultra-processing when the ingredient list is absent (Section 8.5)."),
-        ("Interpretability.", "SHAP explains the structured model; the final stacked blend's text component is only explained indirectly."),
-        ("Final model persistence.", "S3-S5 runs store predictions and metrics; fitted model objects are re-created by re-running the script."),
+        ("Missing ingredients or categories.", "Without an ingredient list the model cannot detect processed foods (0.368); without categories "
+         "the category model falls to 0.588 because 'no categories' means NOVA 4 in OFF's data (Sections 8.5, 8.7). Such products should be "
+         "routed to the packaging-only model."),
+        ("Label noise.", "About 1-2% of near-identical products disagree on their label, and most high-confidence errors we inspected look like "
+         "label errors (Section 8.7). Test scores therefore understate how well the model applies the NOVA definition, but also mean "
+         "further gains would partly be gains in matching noise."),
+        ("Interpretability.", "SHAP explains the final LightGBM; the text model inside it is explained only through its four probabilities."),
     ]:
         pdf.bullet(txt, lead)
 
@@ -549,8 +617,10 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     pdf.body_text("Python 3.14, packages in requirements.txt, seed 2026. Run order (see README.md): run_stage1.py (load + filter OFF) -> "
                   "run_stage2_eda.py -> run_stage3_preprocessing.py (clean + grouped split) -> run_stage4_features.py -> "
                   "run_stage5_to_7_benchmark.py (required benchmark) -> run_stage8_extra_analysis.py -> run_v2_experiments.py (70k hybrid) -> "
-                  "run_v2_200k.py, run_v2_200k.py --feature-mode packaging_plus_category [--text-tags] (final models) -> run_final_bootstrap.py, "
-                  "run_final_robustness.py, build_all_results.py, make_final_plots.py -> run_stage9_report.py (this PDF). Tests: pytest tests/.")
+                  "run_v2_200k.py (S3), --feature-mode packaging_plus_category [--text-tags] (S4, S5), --feature-mode extended_metadata --text-tags "
+                  "(S6, final) -> build_all_results.py, run_final_bootstrap.py, run_final_robustness.py, train_demo_model.py, "
+                  "run_final_analysis.py, make_final_plots.py -> run_stage9_report.py (this PDF). Tests: pytest tests/ (30 tests). "
+                  "Demo: streamlit run app.py.")
 
     pdf.output(str(out_pdf))
     return out_pdf

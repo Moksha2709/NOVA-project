@@ -1,4 +1,4 @@
-"""Demo-app inference parity: raw package fields -> src.predict -> must match the evaluated S5 model."""
+"""Demo-app inference parity: raw package fields -> src.predict -> must match the evaluated final (S6) model."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,7 +9,7 @@ import pytest
 
 from src.predict import MODEL_PATH, RAW_COLS, NovaPredictor, additives_from_text
 
-S5_PRED = Path("results/v2_200k_packaging_plus_category_texttags/test_predictions_and_probas.npz")
+FINAL_PRED = Path("results/v2_200k_extended_metadata_texttags/test_predictions_and_probas.npz")  # S6 = final model
 
 
 def test_additives_from_text():
@@ -21,7 +21,7 @@ def test_additives_from_text():
 def test_app_inference_path_matches_evaluated_model():
     test = pd.read_parquet("data/processed/test_bench.parquet").head(1000)
     out = NovaPredictor().predict(test[[c for c in RAW_COLS if c in test.columns]])
-    ref = np.load(S5_PRED)
+    ref = np.load(FINAL_PRED)
     assert np.array_equal(ref["y_test"][:1000], test["nova_group"].to_numpy())
     agree = (out["pred"] == ref["p_lgbm_test"][:1000].argmax(1) + 1).mean()
     assert agree >= 0.999, f"app predictions diverge from evaluated model ({agree:.4f})"

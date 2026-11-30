@@ -36,7 +36,8 @@ def main() -> None:
         ex.append({
             "product_name": str(r["product_name"]), "ingredients_text": "" if pd.isna(r["ingredients_text"]) else str(r["ingredients_text"]),
             "categories_tags": _list(r["categories_tags"]), "countries_tags": _list(r["countries_tags"]),
-            "additives_tags": _list(r["additives_tags"]), "lang": "en", "true_nova": int(r["nova_group"]),
+            "additives_tags": _list(r["additives_tags"]), "lang": str(r["lang"]), "true_nova": int(r["nova_group"]),
+            "brands": "" if pd.isna(r["brands"]) else str(r["brands"]), "labels_tags": _list(r["labels_tags"]),
             "nutrition": {c: (None if pd.isna(r[c]) else round(float(r[c]), 3)) for c in NUTRITION_100G_COLS},
         })
     OUT.parent.mkdir(parents=True, exist_ok=True)

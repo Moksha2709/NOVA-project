@@ -49,6 +49,10 @@ def pretty_feature(name: str) -> str:
         return f"Ingredient-text model's P(NOVA {name[-1]})"
     if name.startswith("cat__"):
         return "Category: " + name[5:].replace("en_", "", 1).replace("_", " ")
+    if name.startswith("label__"):
+        return "label: " + name[7:].replace("en_", "", 1).replace("_", " ")
+    if name.startswith("lang__"):
+        return "language: " + name[6:]
     if name.startswith("country__"):
         return "Country: " + name[9:].replace("en_", "", 1).replace("_", " ")
     if "svd" in name:
@@ -83,7 +87,7 @@ def proba_chart(p: np.ndarray, title: str) -> alt.Chart:
 
 def product_frame(f: dict) -> pd.DataFrame:
     row = {"product_name": f["product_name"], "ingredients_text": f["ingredients_text"], "brands": f.get("brands", ""),
-           "categories_tags": f["categories_tags"], "countries_tags": f["countries_tags"],
+           "categories_tags": f["categories_tags"], "countries_tags": f["countries_tags"], "labels_tags": f.get("labels_tags", []),
            "additives_tags": f["additives_tags"], "lang": f.get("lang", "en")}
     row.update({c: f["nutrition"].get(c) for c in NUTRITION_100G_COLS})
     return pd.DataFrame([row])
@@ -111,8 +115,8 @@ with tab_pred:
     if examples:
         labels = [f"{e['product_name'][:60]}  (labelled NOVA {e['true_nova']})" for e in examples]
         c1, c2 = st.columns([4, 1])
-        pick = c1.selectbox("Load a real example from the test set (never seen in training)", range(len(examples)),
-                            format_func=lambda i: labels[i])
+        pick_label = c1.selectbox("Load a real example from the test set (never seen in training)", labels)
+        pick = labels.index(pick_label)
         c2.write("")
         c2.write("")
         if c2.button("Load example", width="stretch"):
@@ -126,7 +130,9 @@ with tab_pred:
     left, right = st.columns([1.15, 1], gap="large")
     with left:
         st.subheader("Package information")
-        name = st.text_input("Product name", f["product_name"], key="in_name")
+        c_name, c_brand = st.columns([3, 2])
+        name = c_name.text_input("Product name", f["product_name"], key="in_name")
+        brand = c_brand.text_input("Brand", f.get("brands", ""), key="in_brand")
         ingr = st.text_area("Ingredients (as printed, any language)", f["ingredients_text"], height=130, key="in_ingr",
                             help="Leave empty if the package has no ingredient list.")
         cats = st.multiselect("Categories (Open Food Facts tags)", meta["category_vocab"],
@@ -134,6 +140,12 @@ with tab_pred:
                               help="Type to search, e.g. 'sodas', 'olive-oils', 'yogurts'.")
         ctry = st.multiselect("Countries where sold", meta["country_vocab"],
                               [c for c in f["countries_tags"] if c in meta["country_vocab"]], key="in_ctry")
+        c_lab, c_lang = st.columns([3, 1])
+        labels = c_lab.multiselect("Labels on the package (e.g. organic)", meta.get("label_vocab", []),
+                                   [t for t in f.get("labels_tags", []) if t in meta.get("label_vocab", [])], key="in_labels")
+        lang_opts = list(meta.get("lang_vocab", ["en"])) + ["other"]
+        lang0 = f.get("lang", "en") if f.get("lang", "en") in lang_opts else "other"
+        lang = c_lang.selectbox("Language", lang_opts, index=lang_opts.index(lang0), key="in_lang")
         auto_add = additives_from_text(ingr)
         st.caption("Additives detected from E-numbers in the ingredients: " + (", ".join(auto_add) if auto_add else "none"))
         example_extra = sorted(set(f["additives_tags"]) - set(additives_from_text(f["ingredients_text"])))
@@ -147,8 +159,8 @@ with tab_pred:
                 nutr[c] = cols[i % 3].number_input(NUTR_LABELS[c], value=None if v is None or pd.isna(v) else float(v),
                                                    min_value=0.0, step=0.1, format="%.2f", key=f"in_{c}")
 
-    product = {"product_name": name, "ingredients_text": ingr, "categories_tags": cats, "countries_tags": ctry,
-               "additives_tags": sorted(set(auto_add) | {t.strip().lower() for t in add_txt.split(",") if t.strip()}), "nutrition": nutr, "lang": f.get("lang", "en")}
+    product = {"product_name": name, "brands": brand, "labels_tags": labels, "ingredients_text": ingr, "categories_tags": cats, "countries_tags": ctry,
+               "additives_tags": sorted(set(auto_add) | {t.strip().lower() for t in add_txt.split(",") if t.strip()}), "nutrition": nutr, "lang": lang}
     res = model.predict(product_frame(product))
     p, cls = res["proba"][0], int(res["pred"][0])
 
@@ -165,6 +177,10 @@ with tab_pred:
         if conf < 0.7:
             st.warning("Low confidence: the model is unsure between groups. In testing, accuracy on products below "
                        "70% confidence is much lower; treat this as a guess.")
+        if not cats:
+            st.warning("No categories selected. In Open Food Facts every product without categories is labelled NOVA 4, "
+                       "and the model learned that shortcut - it will lean towards NOVA 4. Add at least one category for "
+                       "a reliable prediction.")
         if not ingr.strip():
             st.info("No ingredient list: in the training data, NOVA 3 and 4 never occur without ingredients, so the "
                     "model can only reliably distinguish NOVA 1 from 2 here.")
@@ -209,12 +225,12 @@ with tab_about:
     st.markdown(f"""
 **Model.** {meta['model']}, trained on {meta['train_rows']:,} Open Food Facts products (group-disjoint from the test set).
 A calibrated LinearSVC reads the ingredient text (word and character n-grams) plus category/country tags; its four class
-probabilities are added to ~270 engineered package features (nutrition, additive and ingredient cues, categories,
-countries) and a LightGBM makes the final prediction.
+probabilities are added to ~305 engineered features (nutrition, additive and ingredient cues, categories, countries,
+product name, brand, labels, language) and a LightGBM makes the final prediction.
 
 **Accuracy.** Test macro F1 **{meta.get('test_macro_f1_app_path', 0):.4f}** on 20,000 unseen products, computed through
-this app's own code path ({meta.get('agreement_with_recorded_S5_predictions', 0):.2%} identical to the predictions reported
-in the project). Per class (report): NOVA 1 F1 0.96, NOVA 2 0.99, NOVA 3 0.94, NOVA 4 0.98.
+this app's own code path ({meta.get('agreement_with_recorded_predictions', 0):.2%} identical to the predictions reported
+in the project). Per class (report): NOVA 1 F1 0.96, NOVA 2 0.99, NOVA 3 0.94, NOVA 4 0.99.
 
 **What the labels are.** Open Food Facts assigns NOVA groups with a rule-based algorithm applied to crowd-sourced package
 data. The model learns that algorithm from package information; it is not an expert nutritional assessment.

@@ -20,6 +20,10 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 1,
+  "brands": "Cucina",
+  "labels_tags": [
+   "en:vegetarian"
+  ],
   "nutrition": {
    "energy_kcal_100g": 170.0,
    "fat_100g": 1.3,
@@ -44,6 +48,8 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 1,
+  "brands": "Smith Bros. Farms Inc.",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 27.1,
    "fat_100g": 1.39,
@@ -71,6 +77,8 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 2,
+  "brands": "",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 579.0,
    "fat_100g": 52.63,
@@ -101,6 +109,8 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 2,
+  "brands": "Wegmans",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 286.0,
    "fat_100g": 0.0,
@@ -128,6 +138,8 @@
   ],
   "lang": "en",
   "true_nova": 3,
+  "brands": "Napoleon",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 892.0,
    "fat_100g": 76.5,
@@ -155,6 +167,11 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 3,
+  "brands": "Moonpop",
+  "labels_tags": [
+   "en:vegetarian",
+   "en:vegan"
+  ],
   "nutrition": {
    "energy_kcal_100g": 456.0,
    "fat_100g": 20.0,
@@ -185,6 +202,8 @@
   ],
   "lang": "en",
   "true_nova": 4,
+  "brands": "Heritage Farm",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 421.0,
    "fat_100g": 12.7,
@@ -215,6 +234,8 @@
   ],
   "lang": "en",
   "true_nova": 4,
+  "brands": "",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 0.0,
    "fat_100g": 0.0,
@@ -243,6 +264,8 @@
   "additives_tags": [],
   "lang": "en",
   "true_nova": 2,
+  "brands": "",
+  "labels_tags": [],
   "nutrition": {
    "energy_kcal_100g": 81.0,
    "fat_100g": 91.0,

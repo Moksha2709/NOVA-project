@@ -10,6 +10,7 @@ Stages:
   S3  V2 hybrid - 200k train, packaging-only (raw_text_packaging)
   S4  V2 hybrid - 200k train, + categories / countries / OFF additive tags
   S5  V2 hybrid - 200k train, S4 + category/country tag bag in the text branch
+  S6  V2 hybrid - 200k train, S5 + product name, brand frequency, labels, language (extended_metadata) -> FINAL
 The final model is the one with the highest VALIDATION macro F1 within its stage (test never used).
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ STAGES = [
     ("S3 Hybrid, packaging-only (200k)", 200_000, R / "v2_200k/test_results.csv", R / "v2_200k/val_results.csv"),
     ("S4 Hybrid, +category/country (200k)", 200_000, R / "v2_200k_packaging_plus_category/test_results.csv", R / "v2_200k_packaging_plus_category/val_results.csv"),
     ("S5 Hybrid, +category/country +tag-text (200k)", 200_000, R / "v2_200k_packaging_plus_category_texttags/test_results.csv", R / "v2_200k_packaging_plus_category_texttags/val_results.csv"),
+    ("S6 Hybrid, S5 + name/brand/labels/language (200k)", 200_000, R / "v2_200k_extended_metadata_texttags/test_results.csv", R / "v2_200k_extended_metadata_texttags/val_results.csv"),
 ]
 
 # Val files of S1/S2 sometimes name a model slightly differently from the test file

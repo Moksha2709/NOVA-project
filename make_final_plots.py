@@ -2,8 +2,8 @@
 Final-report figures built from saved results (no retraining).
 
   results/plots/22_stage_progression.png      test macro F1 (+95% group-bootstrap CI) per stage + per-class F1
-  results/plots/23_all_confusion_matrices.png row-normalised confusion matrices for every S1 + S5 model
-  results/plots/24_final_confusion_matrix.png counts + recall for the final validation-selected model
+  results/plots/23_all_confusion_matrices.png row-normalised confusion matrices for every S1 + S6 model
+  results/plots/24_final_confusion_matrix.png counts + recall for the final validation-selected model (S6)
 """
 from __future__ import annotations
 
@@ -36,12 +36,16 @@ def stage_progression() -> None:
     allr = pd.read_csv(R / "ALL_MODELS_RESULTS.csv")
     boot = pd.read_csv(R / "final_bootstrap_ci.csv")
     sel = allr[allr["selected_by_val"] == "YES"].reset_index(drop=True)
-    labels = ["S1 required\nbenchmark\n70k", "S2 hybrid\npackaging\n70k", "S3 hybrid\npackaging\n200k",
-              "S4 +category\n/country\n200k", "S5 +category\ntag-text\n200k"]
-    # bootstrap rows map to S2..S5 selected models (first 4 rows of the CI table)
-    ci = [None] + [(r.ci95_low, r.ci95_high) for r in boot.head(4).itertuples()]
+    labels = ["S1\nrequired\n70k", "S2\nhybrid\n70k", "S3\nhybrid\n200k", "S4\n+category\n200k",
+              "S5\n+tag text\n200k", "S6\n+name/brand\n200k"]
+    # bootstrap rows of the validation-selected model of S2..S6 (S5's selected model is the blend)
+    b = boot.set_index("model")
+    keys = ["S2 70k packaging-only: Text-Informed LightGBM", "S3 200k packaging-only: Text-Informed LightGBM",
+            "S4 200k +category: Text-Informed LightGBM", "S5 200k +category+tag-text: 5-Model Blend",
+            "S6 200k +name/brand/labels/lang: Text-Informed LightGBM (FINAL)"]
+    ci = [None] + [(b.loc[k, "ci95_low"], b.loc[k, "ci95_high"]) for k in keys]
 
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.5, 4.2), gridspec_kw={"width_ratios": [1, 1.35]})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12.5, 4.3), gridspec_kw={"width_ratios": [1, 1.4]})
     x = np.arange(len(sel))
     y = sel["macro_f1"].to_numpy()
     err = np.array([[0, 0] if c is None else [yv - c[0], c[1] - yv] for yv, c in zip(y, ci)]).T
@@ -79,12 +83,12 @@ def all_confusion_matrices() -> None:
           ("PCA 95% + LogReg", "pca_95pct_var_plus_logistic_regression"), ("AdaBoost", "adaboost"),
           ("Gradient Boosting (sklearn)", "gradient_boosting_sklearn"), ("XGBoost", "xgboost"),
           ("LightGBM", "lightgbm"), ("CatBoost", "catboost"), ("Soft-voting ensemble", "ensemble_soft-voting")]
-    s5dir = R / "v2_200k_packaging_plus_category_texttags/confusion_matrices"
-    s5 = [("S5 Text model (+tags)", "branch_a_text_wordpluschar_calibrated_linearsvc"),
-          ("S5 Text-informed LightGBM", "text-informed_lightgbm"), ("S5 Text-informed XGBoost", "text-informed_xgboost"),
-          ("S5 Text-informed CatBoost", "text-informed_catboost"), ("S5 Text-informed MLP", "text-informed_pytorch_mlp"),
-          ("S5 5-model blend (FINAL)", "hybrid_5-model_blend")]
-    items = [(f"S1 {n}", R / "confusion_matrices" / f"{f}_cm.csv") for n, f in s1] + [(n, s5dir / f"{f}_cm.csv") for n, f in s5]
+    s6dir = R / "v2_200k_extended_metadata_texttags/confusion_matrices"
+    s6 = [("S6 Text model (+tags)", "branch_a_text_wordpluschar_calibrated_linearsvc"),
+          ("S6 Text-informed LightGBM (FINAL)", "text-informed_lightgbm"), ("S6 Text-informed XGBoost", "text-informed_xgboost"),
+          ("S6 Text-informed CatBoost", "text-informed_catboost"), ("S6 Text-informed MLP", "text-informed_pytorch_mlp"),
+          ("S6 5-model blend", "hybrid_5-model_blend")]
+    items = [(f"S1 {n}", R / "confusion_matrices" / f"{f}_cm.csv") for n, f in s1] + [(n, s6dir / f"{f}_cm.csv") for n, f in s6]
 
     ncol = 6
     nrow = int(np.ceil(len(items) / ncol))
@@ -114,7 +118,7 @@ def all_confusion_matrices() -> None:
 
 
 def final_cm() -> None:
-    cm = _cm(R / "v2_200k_packaging_plus_category_texttags/confusion_matrices/hybrid_5-model_blend_cm.csv")
+    cm = _cm(R / "v2_200k_extended_metadata_texttags/confusion_matrices/text-informed_lightgbm_cm.csv")
     norm = cm / cm.sum(axis=1, keepdims=True)
     fig, ax = plt.subplots(figsize=(4.8, 4.2))
     ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
@@ -126,7 +130,7 @@ def final_cm() -> None:
     ax.set_yticks(range(4), [f"NOVA {k}" for k in range(1, 5)], fontsize=8)
     ax.set_xlabel("Predicted")
     ax.set_ylabel("True")
-    ax.set_title("Final model (S5 5-model blend)\ntest confusion matrix: count / row %", fontsize=9.5, color=INK)
+    ax.set_title("Final model (S6 text-informed LightGBM)\ntest confusion matrix: count / row %", fontsize=9.5, color=INK)
     fig.tight_layout()
     fig.savefig(P / "24_final_confusion_matrix.png", dpi=200)
     plt.close(fig)

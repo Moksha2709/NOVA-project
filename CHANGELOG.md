@@ -2,6 +2,24 @@
 
 All notable changes and optimization milestones for this project are documented in this file.
 
+## [V3.1.0] - 2026-11-30 — Final-model analysis, S6 final model, demo app
+
+### Added
+- **S6** (`run_v2_200k.py --feature-mode extended_metadata --text-tags`): S5 + product name, brand frequency, labels,
+  language. Validation 0.9703 > S5's 0.9695 → **new final model: S6 text-informed LightGBM, test macro F1 0.9699**
+  (gain over S5 marginal: +0.0010, 95% CI −0.0001…+0.0021). Single model, ~20× faster than the blend.
+- `run_final_analysis.py`: SHAP of the final model (rediscovers OFF's NOVA-4 markers E322/E471/E412/E415/E440), stress test
+  through the app's input path, calibration/abstention, and a label-noise analysis (2.2% of identical products carry
+  conflicting labels; 24 of 40 inspected high-confidence errors fit the NOVA definition better than the label —
+  `results/label_noise_examples.csv` with a reason for each).
+- Finding: every product without categories is NOVA 4 in OFF's data; the category model learns this shortcut (0.588 without
+  categories) although its category gain is genuine (+0.028 on products with categories). The app warns when no category is given.
+- Streamlit demo app (`app.py`, `src/predict.py`, `train_demo_model.py`, `make_demo_examples.py`) using the saved final model;
+  parity test: app input path reproduces the evaluated model's test predictions exactly.
+
+### Changed
+- Report sections 7-10, README, notebooks, results table (49 models), bootstrap, robustness and figures 22-29 updated to S6.
+
 ## [V3.0.0] - 2026-11-30 — 200k scale-up, category/country regime, consistent deliverables
 
 ### Added

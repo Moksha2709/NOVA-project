@@ -28,20 +28,29 @@ Predict a packaged food's **NOVA processing group (1–4)** from the information
 | Majority-class baseline | 70k | 0.1976 | 0.6536 | 0.5167 | 0.5000 |
 | Best required benchmark model (soft-voting ensemble) | 70k | 0.9013 | 0.9307 | 0.9311 | 0.9880 |
 | Packaging-only hybrid (text-informed LightGBM) | 200k | 0.9415 | 0.9625 | 0.9623 | 0.9947 |
-| **Final: hybrid 5-model blend, + category & country** | **200k** | **0.9690** | **0.9740** | **0.9740** | **0.9974** |
+| **Final: text-informed LightGBM, + category, country, name, brand, labels, language** | **200k** | **0.9699** | **0.9748** | **0.9748** | **0.9978** |
 
-Final model per class (test): NOVA 1 F1 0.960 · NOVA 2 0.993 · NOVA 3 0.938 · NOVA 4 0.985.
-95% paired group-bootstrap CI of the final test macro F1: 0.9659–0.9723 (`results/final_bootstrap_ci.csv`).
+Final model per class (test): NOVA 1 F1 0.962 · NOVA 2 0.993 · NOVA 3 0.940 · NOVA 4 0.985.
+95% paired group-bootstrap CI of the final test macro F1: 0.9670–0.9730 (`results/final_bootstrap_ci.csv`).
 
-**What moved the score (all significant, paired group bootstrap, B=1000):**
+**What moved the score (paired group bootstrap, B=1000):**
 hybrid text + structured architecture +0.031 · 70k → 200k training rows +0.0096 (CI +0.0057…+0.0133) ·
-adding categories & countries +0.0263 (CI +0.0220…+0.0308). Putting all category tags into the text model (+0.0012) and
-blending vs a single text-informed LightGBM (±0.0001) are **not** significant — the single LightGBM (test 0.9691) is an
-equally valid, 20× faster final model.
+adding categories & countries +0.0263 (CI +0.0220…+0.0308) — both significant. Putting all category tags into the text
+model (S5, +0.0012) is not significant. Adding product name, brand, labels and language (S6) raised validation macro F1
+from 0.9695 to 0.9703, so S6 became the final model; its test gain over S5 is **marginal** (+0.0010, CI −0.0001…+0.0021).
+The final model is a single LightGBM, ~20× faster than the 5-model blend; the blend is better calibrated (ECE 0.0047 vs 0.0157)
+and is the better tool for deciding when to abstain.
+
+**Extra analysis on the final model** (`run_final_analysis.py`): SHAP shows the model rediscovered OFF's NOVA-4 markers
+(emulsifiers/thickeners E322, E471, E412, E415, E440); removing categories collapses the category model (0.588) because
+every product without categories is NOVA 4 in OFF's data; about 1-2% of near-identical products carry conflicting labels,
+and in 24 of 40 inspected high-confidence errors the model fits the NOVA definition better than the label
+(`results/label_noise_examples.csv`, with a reason for each).
 
 Two headline numbers are reported on purpose: Open Food Facts derives NOVA 1/2 partly from categories, so
-**0.9415 (packaging-only)** is the best estimate of what the printed package alone supports, and **0.9690 (+category/country)**
-is the ranking number (categories/countries are allowed inputs in the problem statement).
+**0.9415 (packaging-only)** is the best estimate of what the printed package alone supports, and **0.9699 (final, with
+category/country)** is the ranking number (categories/countries are allowed inputs in the problem statement). On test products
+that have categories the category model still gains +0.028 over packaging-only, so the gain is not the "no categories" shortcut.
 
 ### Required benchmark (S1, 70k training rows, `raw_text_packaging` features)
 
@@ -60,9 +69,9 @@ is the ranking number (categories/countries are allowed inputs in the problem st
 | Majority baseline | 0.1976 | 0.1976 | 0.6536 | 0.5167 | 0.5000 | 0.0 | 0.000 |
 
 Per-class precision/recall/F1/ROC-AUC, balanced accuracy, MCC, QWK, Brier, ECE and the severe-error rate for **every**
-model (42 rows, stages S1–S5) are in `results/ALL_MODELS_RESULTS.csv` (readable copy: `results/ALL_MODELS_RESULTS.md`).
+model (49 rows, stages S1–S6) are in `results/ALL_MODELS_RESULTS.csv` (readable copy: `results/ALL_MODELS_RESULTS.md`).
 Confusion matrices (counts) for every model: `results/confusion_matrices/` (S1), `results/v2_experiments/confusion_matrices/`
-(S2), `results/v2_200k*/confusion_matrices/` (S3–S5); all in one figure: `results/plots/23_all_confusion_matrices.png`.
+(S2), `results/v2_200k*/confusion_matrices/` (S3–S6); all in one figure: `results/plots/23_all_confusion_matrices.png`.
 
 ### Stages
 
@@ -72,24 +81,26 @@ Confusion matrices (counts) for every model: `results/confusion_matrices/` (S1),
 | S2 hybrid | 70,000 | TF-IDF text model + structured + out-of-fold stacking | `run_v2_experiments.py` | `results/v2_experiments/` |
 | S3 hybrid | 200,000 | as S2 | `run_v2_200k.py` | `results/v2_200k/` |
 | S4 hybrid | 200,000 | S3 + categories, countries, OFF additive tags | `run_v2_200k.py --feature-mode packaging_plus_category` | `results/v2_200k_packaging_plus_category/` |
-| S5 hybrid (final) | 200,000 | S4 + all category/country tags in the text model | `run_v2_200k.py --feature-mode packaging_plus_category --text-tags` | `results/v2_200k_packaging_plus_category_texttags/` |
+| S5 hybrid | 200,000 | S4 + all category/country tags in the text model | `run_v2_200k.py --feature-mode packaging_plus_category --text-tags` | `results/v2_200k_packaging_plus_category_texttags/` |
+| **S6 hybrid (final)** | 200,000 | S5 + product name, brand frequency, labels, language | `run_v2_200k.py --feature-mode extended_metadata --text-tags --reuse-text-ckpt ...` | `results/v2_200k_extended_metadata_texttags/` |
 
 ## Demo app (live prediction)
 
 ```bash
-python train_demo_model.py     # once, ~5 min: trains + saves the final S5 LightGBM to results/demo_model/
+python train_demo_model.py     # once, ~5 min: trains + saves the final S6 LightGBM to results/demo_model/
 python make_demo_examples.py   # once: picks real test-set products as one-click examples
 streamlit run app.py           # opens http://localhost:8501
 ```
 
-Enter a product's name, ingredient list, categories, countries and (optionally) nutrition, or load a real test-set
+Enter a product's name, brand, ingredient list, categories, countries, labels, language and (optionally) nutrition, or load a real test-set
 example. The app shows the predicted NOVA group, the probability of each group, the ingredient-text model's own opinion,
 and the 10 factors that drove this prediction (per-product SHAP values). A **Batch** tab predicts a whole CSV.
 
-The app uses the final text-informed LightGBM (test macro F1 0.9691, statistically tied with the blend and ~20× faster).
-`train_demo_model.py` verifies the saved model through the app's own input path: on the 20,000 test products it gives
-macro F1 0.9691 and 100% identical predictions to the evaluated model (`tests/test_predict.py` re-checks this).
-Limitation: additives are inferred only from explicit E-numbers in the ingredient text (OFF also recognises additive names).
+The app uses the final model (S6 text-informed LightGBM, test macro F1 0.9699). `train_demo_model.py` verifies the saved
+model through the app's own input path: on the 20,000 test products it gives macro F1 0.9699 and 100% identical predictions
+to the evaluated model (`tests/test_predict.py` re-checks this).
+Limitations: additives are inferred only from explicit E-numbers in the ingredient text (OFF also recognises additive names);
+without categories the model leans to NOVA 4 (the app shows a warning).
 
 ## Environment
 
@@ -120,12 +131,15 @@ python run_v2_extra_analyses.py       # S2 extras: abstention, missingness stres
 python run_v2_200k.py                                                     # S3  (~20 min)
 python run_v2_200k.py --feature-mode packaging_plus_category \
        --reuse-text-ckpt results/v2_200k/ckpt_text_branch.npz             # S4  (~5 min)
-python run_v2_200k.py --feature-mode packaging_plus_category --text-tags  # S5  (~20 min, final)
+python run_v2_200k.py --feature-mode packaging_plus_category --text-tags  # S5  (~20 min)
+python run_v2_200k.py --feature-mode extended_metadata --text-tags \
+       --reuse-text-ckpt results/v2_200k_packaging_plus_category_texttags/ckpt_text_branch.npz   # S6 (~5 min, FINAL)
 
 # 4. Consolidation, statistics, figures, report
 python build_all_results.py           # results/ALL_MODELS_RESULTS.csv / .md
 python run_final_bootstrap.py         # results/final_bootstrap_ci.csv
 python run_final_robustness.py        # results/final_robustness_subgroups.csv
+python run_final_analysis.py          # final-model SHAP, stress test, calibration/abstention, label noise (plots 25-29)
 python make_final_plots.py            # figures 22-24
 python run_stage9_report.py           # Final_Report.pdf
 python build_notebooks.py             # notebooks/ (results walkthroughs, executed)
