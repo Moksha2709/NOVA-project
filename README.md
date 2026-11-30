@@ -160,9 +160,8 @@ python build_notebooks.py             # notebooks/ (results walkthroughs, execut
 python -m pytest tests/
 ```
 
-Exploratory scripts kept for transparency (not needed to reproduce the report): `run_stage5b_fast.py`,
-`run_stage5b_improvements.py`, `run_lgbm_optuna_fast.py`, `run_mlp_lgbm.py`, `run_phase1_audit.py`, `run_v2_fullscale.py`
-(full 754k hybrid; an earlier run did not complete and left no outputs), `run_verification.py`.
+Every script in the repository is part of this run order (earlier exploratory scripts were removed; they remain in the
+git history).
 
 ## Repository layout
 

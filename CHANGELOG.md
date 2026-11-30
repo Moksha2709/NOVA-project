@@ -2,6 +2,17 @@
 
 All notable changes and optimization milestones for this project are documented in this file.
 
+## [V3.2.1] - 2026-11-30 — Repository cleanup
+
+### Removed
+- Exploratory / superseded scripts not used by the pipeline: `consolidate_results.py`, `run_verification.py`,
+  `run_v2_fullscale.py`, `run_phase1_audit.py`, `run_mlp_lgbm.py`, `run_lgbm_optuna_fast.py`, `run_stage5b_fast.py`,
+  `run_stage5b_improvements.py`.
+- Stale outputs superseded by `results/ALL_MODELS_RESULTS.csv` and the final-model analyses: `results/FINAL_RESULTS.csv`,
+  `PER_CLASS_RESULTS.csv`, `EXPERIMENT_LOG.csv`, `HYPERPARAMETERS.json`, `results/round1_exploratory/`, `results/improvements/`,
+  root `DATASET_STATISTICS.json` / `FEATURE_PROVENANCE.csv`, and the unused full-dataset model files in `results/best_model/`.
+- All removed files remain available in the git history.
+
 ## [V3.2.0] - 2026-11-30 — One training size: required benchmark re-run at 200k
 
 ### Added

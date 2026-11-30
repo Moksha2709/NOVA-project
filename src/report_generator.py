@@ -179,7 +179,6 @@ def build_final_report(out_pdf: Path = Path("Final_Report.pdf"), processed_dir: 
     shap_sum = js(R / "final_shap_summary.json")
     noise = js(R / "label_noise_summary.json")
     noise_ex = pd.read_csv(R / "label_noise_examples.csv")
-    imb = pd.read_csv(R / "imbalance_comparison.csv")
     explog = pd.read_csv(R / "v2_experiments/experiment_log_bench.csv")
     final_cm = pd.read_csv(R / "v2_200k_extended_metadata_texttags/confusion_matrices/text-informed_lightgbm_cm.csv", index_col=0).to_numpy()
     plots = R / "plots"
