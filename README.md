@@ -189,4 +189,5 @@ tests/                          27 pytest tests (leakage, splits, metrics, resul
   and test, including the 200k training sample.
 - OFF-derived fields (nova_*, nutriscore_*, ecoscore_*, parser counts, sweetener flags) are removed before feature extraction.
 - All vectorisers, imputers, SVD and PCA are fitted on training rows only; stacked text probabilities for training rows are
-  5-fold group out-of-fold predictions.
+  5-fold group out of fold predictions.
+  
